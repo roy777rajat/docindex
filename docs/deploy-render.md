@@ -26,7 +26,7 @@ Writes `secrets\aws-ingest.env`, `aws-processing.env`, `aws-indexing.env` (git-i
 | processing (`cleandocs-processing`) | validation, manifest, normalization, cleaning, duplicate, extraction, metadata, chunking, embedding, entity-extraction, graph |
 | indexing (`cleandocs-indexing`) | vector-indexing, reconciliation |
 
-## 3. Create four environment groups in the Render dashboard (before the Blueprint)
+## 3. Create five environment groups in the Render dashboard (before the Blueprint)
 Render does not prompt for values inside Blueprint env groups, so the secret groups are made by hand. Dashboard -> Environment Groups -> New Environment Group. Names must match exactly.
 
 | Group | Content |
@@ -35,8 +35,9 @@ Render does not prompt for values inside Blueprint env groups, so the secret gro
 | `cleandocs-aws-ingest` | "Add from .env": paste `secrets\aws-ingest.env` |
 | `cleandocs-aws-processing` | paste `secrets\aws-processing.env` |
 | `cleandocs-aws-indexing` | paste `secrets\aws-indexing.env` |
+| `cleandocs-neo4j` | paste `secrets\neo4j.env` ([graph.md](graph.md)); only graph-service gets it |
 
-Then: `Remove-Item -Recurse -Force secrets`
+Then: `Remove-Item secrets\aws-*.env` (keep `neo4j.env`; the delete and rebuild commands read it)
 If you lost the auth secret: choose a new one, put it in `cleandocs-auth`, and rerun `.\scripts\deploy-orchestration.ps1` with the same value.
 
 ## 4. Create the services from the Blueprint

@@ -1,4 +1,4 @@
-"""graph-service FastAPI app: contract skeleton. Every graph operation answers 501 NOT_IMPLEMENTED."""
+"""graph-service FastAPI app: document graph in Neo4j (organisations only, no personal data)."""
 from __future__ import annotations
 
 from cleandocs_shared.pipeline import build_stage_app

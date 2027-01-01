@@ -53,4 +53,5 @@ which resource blocked) and run the script again; every step is safe to repeat.
 ## 4. Render and GitHub (manual, nothing is automatic)
 - Render dashboard: delete the 16 `cleandocs-*-service` web services, the Blueprint `cleandocs`, and the env groups `cleandocs-auth`, `cleandocs-aws-ingest`, `cleandocs-aws-processing`, `cleandocs-aws-indexing`, `cleandocs-config`.
 - Render -> Account Settings -> API Keys: delete any key you created.
+- Neo4j Aura console: delete the database if you no longer need it; also delete the Render group `cleandocs-neo4j`.
 - Keep the GitHub repo: it contains all the code you need for the new account.

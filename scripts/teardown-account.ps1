@@ -38,7 +38,8 @@ foreach ($sm in (aws stepfunctions list-state-machines --region $Region --query 
   if ($sm) { foreach ($e in (aws stepfunctions list-executions --state-machine-arn $sm --status-filter RUNNING --region $Region --query "executions[].executionArn" --output text).Split()) { if ($e) { aws stepfunctions stop-execution --execution-arn $e --region $Region | Out-Null } } }
 }
 Write-Host "2/7 delete all document data + Knowledge Base vectors"
-uv run --python 3.12 --with "boto3>=1.40" python scripts\clean_all.py --region $Region --yes "DELETE-ALL-$acct"
+uv run --python 3.12 --with "boto3>=1.40" --with "neo4j>=5.20,<6" python scripts\clean_all.py --region $Region --yes "DELETE-ALL-$acct"
+if ($LASTEXITCODE -ne 0) { throw "data clean-up did not finish (see above); nothing else was deleted. Fix it and run this again." }
 Write-Host "3/7 delete IAM access keys (a user with keys cannot be deleted by the stack)"
 foreach ($u in $users) { foreach ($k in (aws iam list-access-keys --user-name $u --query "AccessKeyMetadata[].AccessKeyId" --output text 2>$null).Split()) { if ($k) { aws iam delete-access-key --user-name $u --access-key-id $k } } }
 Write-Host "4/7 delete orchestration stack"

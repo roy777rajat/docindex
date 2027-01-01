@@ -14,7 +14,7 @@ HTTP 200 and registry fields are claims. Reconciliation re-checks durable eviden
 | stale_kb_entries | the KB holds no entry for the document that is not in the manifest | indexing |
 | registry_stage / registry_indexing_state / chunk_count_consistent | registry agrees with the evidence | indexing |
 | audit_* | the immutable trail has a latest terminal COMPLETED or SKIPPED row for every required service (archive entries: the parent's archive row) | audit |
-| graph_status | corrected to what the trail shows: NOT_IMPLEMENTED, NOT_CONFIGURED or FAILED, never an unsupported COMPLETED | info |
+| graph_status | corrected to what the trail shows: COMPLETED only after a recorded Neo4j write, else FAILED, NOT_CONFIGURED or NOT_IMPLEMENTED | info |
 
 Verdict: any failed `required` check -> FAILED; else any failed `indexing`/`audit` check -> PARTIAL; else COMPLETED.
 DUPLICATE (canonical document must exist and not be failed), REJECTED and FAILED documents are verified but never upgraded.

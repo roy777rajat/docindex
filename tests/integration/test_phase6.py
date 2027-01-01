@@ -1,4 +1,4 @@
-"""entity-extraction (non-blocking candidates) and graph-service (NOT_IMPLEMENTED contract) against mocked AWS."""
+"""entity-extraction (non-blocking candidates) against mocked AWS."""
 import json
 import sys
 from pathlib import Path
@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
-for s in ("entity-extraction", "graph"):
+for s in ("entity-extraction",):
     sys.path.insert(0, str(ROOT / "services" / f"{s}-service"))
 
 from cleandocs_shared.audit import AuditWriter  # noqa: E402
@@ -17,7 +17,6 @@ from cleandocs_shared.graph_models import Entity, EvidenceRef, Relationship  # n
 from cleandocs_shared.pipeline import StageDeps  # noqa: E402
 from cleandocs_shared.registry import Registry  # noqa: E402
 from entity_extraction_service import main as entities  # noqa: E402
-from graph_service import main as graph  # noqa: E402
 
 AUTH = {"Authorization": "Bearer s3cret"}
 TEXT = ("Invoice No: INV-2025-001 issued by Acme Traders Pvt Ltd to Dr. Meera Rao on 2025-01-31. "
@@ -42,7 +41,7 @@ def env(aws_env):
     chunks = {"data": {"chunks": [{"chunk_id": "c0000-abc", "block_ids": ["p2-b1"]}]}}
     for k, v in (("extraction/extraction.json", ext), ("chunks/chunks.json", chunks)):
         aws_env["s3"].put_object(Bucket=aws_env["bucket"], Key=f"processed/documents/d1/{k}", Body=json.dumps(v).encode())
-    return {"ent": client(entities, "entity-extraction-service"), "graph": client(graph, "graph-service"), "reg": reg, "aws": aws_env}
+    return {"ent": client(entities, "entity-extraction-service"), "reg": reg, "aws": aws_env}
 
 
 def post(c, doc="d1", path="/api/v1/process"):
@@ -90,32 +89,6 @@ def test_non_blocking_failure_leaves_document_status_untouched(env, monkeypatch)
     assert post(env["ent"]).status_code == 409
     assert env["reg"].get_document("d1")["status"] == "PROCESSING"
     assert env["reg"].list_members("ing_1")[0]["status"] == "PROCESSING"
-
-
-def test_graph_process_records_not_implemented_and_does_not_block(env):
-    r = post(env["graph"])
-    assert r.status_code == 200 and r.json()["status"] == "NOT_IMPLEMENTED"
-    doc = env["reg"].get_document("d1")
-    assert doc["graph_status"] == "NOT_IMPLEMENTED" and doc["status"] == "PROCESSING"
-    rows = [x for x in env["aws"]["trail_table"].scan()["Items"] if x["service_name"] == "graph-service" and x["status"] == "NOT_IMPLEMENTED"]
-    assert rows
-
-
-@pytest.mark.parametrize("op", ["resolve-entities", "extract-relationships", "persist", "validate"])
-def test_graph_contract_endpoints_return_501_and_audit(env, op):
-    r = env["graph"].post(f"/api/v1/graph/{op}", headers=AUTH, json={"document_id": "d1"})
-    assert r.status_code == 501 and r.json() == {"status": "NOT_IMPLEMENTED", "operation": op,
-                                                  "message": "the knowledge graph is not implemented in this release"}
-    assert env["graph"].post(f"/api/v1/graph/{op}", json={"document_id": "d1"}).status_code == 401
-    assert env["graph"].post(f"/api/v1/graph/{op}", headers=AUTH, json={}).status_code == 422
-    rows = [x for x in env["aws"]["trail_table"].scan()["Items"] if x["service_name"] == "graph-service" and x["status"] == "NOT_IMPLEMENTED"]
-    assert any(x.get("metrics", {}).get("operation") == op for x in rows)
-
-
-def test_graph_status_is_never_completed(env):
-    post(env["graph"])
-    env["graph"].post("/api/v1/graph/persist", headers=AUTH, json={"document_id": "d1"})
-    assert env["reg"].get_document("d1")["graph_status"] != "COMPLETED"
 
 
 def test_schemas_reject_unevidenced_or_out_of_range_data():

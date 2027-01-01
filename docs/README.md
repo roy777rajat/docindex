@@ -23,7 +23,7 @@ Everything you need to run, change, move and clean up CleanDocs AI. Open the gui
 | [Reconciliation](phase8-reconciliation.md) | What each check proves and how the final status is decided |
 | [Orchestration](phase7-orchestration.md) | The Step Functions workflows and the gate |
 | [AWS infrastructure](phase2-infrastructure.md) | The first deployment of the core stack |
-| [Graph skeleton](graph-skeleton.md) | The unfinished knowledge-graph stage |
+| [Document graph](graph.md) | Neo4j: what is stored, what never is, set-up, rebuild, use by the later RAG search |
 
 ## The commands you will use most (PowerShell, from `E:\dev\docindex`)
 ```powershell

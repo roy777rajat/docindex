@@ -36,7 +36,7 @@ There is no Swagger/OpenAPI page anywhere (disabled on purpose). Use curl, Postm
 | 13 | vector-indexing | `/vector-indexing` | `POST .../api/v1/process`, then `POST .../api/v1/ingestions/{id}/index/poll` |
 | 14 | reconciliation | `/reconciliation` | `POST .../api/v1/process`, `GET .../api/v1/ingestions/{id}/reconciliation` |
 | 15 | entity-extraction (optional) | `/entity-extraction` | same |
-| 16 | graph (skeleton) | `/graph` | same, returns NOT_IMPLEMENTED |
+| 16 | graph | `/graph` | same, SKIPPED unless the NEO4J_* settings are set |
 
 `http://127.0.0.1:8001/` lists them. Every service has `/health/live` and `/health/ready` (no auth). The audit trail is in the DynamoDB table `document-ingest-trail`.
 

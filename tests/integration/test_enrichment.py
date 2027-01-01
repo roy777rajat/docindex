@@ -113,3 +113,12 @@ def test_monthly_cap_and_disabled_skip_the_model(env):
     assert r.status_code == 200 and r.json()["result"]["enriched"] is False and not fake.calls
     r = post(env["client"](fake, ai_enrichment_enabled=False))
     assert r.json()["result"]["enriched"] is False and not fake.calls
+
+
+def test_names_are_kept_in_s3_only_and_an_unusable_people_list_means_not_screened(env):
+    answer = {**GOOD, "organizations": ["HDFC  Bank Ltd", "HDFC Bank Ltd", 7], "people": ["Meera Rao"]}
+    r = post(env["client"](FakeBedrock(answer))).json()
+    stored = json.loads(env["aws"]["s3"].get_object(Bucket=env["aws"]["bucket"], Key="processed/documents/d1/metadata/enrichment.json")["Body"].read())
+    assert stored["data"]["organizations"] == ["HDFC Bank Ltd"] and stored["data"]["people"] == ["Meera Rao"]
+    assert "Meera" not in json.dumps(r) and "Meera" not in str(env["reg"].get_document("d1"))   # not in workflow state or registry
+    assert sanitize(GOOD)["people"] is None and sanitize({**GOOD, "people": [f"P {i}" for i in range(30)]})["people"] is None

@@ -6,7 +6,7 @@ An HTTP 200 or a registry field is a claim, not proof. For every document this s
   chunks     every chunk text + citation sidecar object exists (optionally re-hashed); no orphan objects
   indexing   the Knowledge Base itself lists every chunk as INDEXED (and holds no stale entries for the document)
   audit      every required service has a terminal COMPLETED/SKIPPED row in the immutable trail
-  graph      graph_status matches what the trail shows (NOT_IMPLEMENTED / NOT_CONFIGURED / FAILED, never an invented COMPLETED)
+  graph      graph_status matches what the trail shows (COMPLETED only when graph-service recorded a completed write)
 
 Verdict: a failed `required` check (data missing) -> FAILED; a failed `indexing` or `audit` check -> PARTIAL; otherwise
 COMPLETED. DUPLICATE, REJECTED and FAILED documents are verified but never upgraded. Documents still running stay PROCESSING.
@@ -280,7 +280,7 @@ def _check_registry(doc: dict[str, Any], out: list[Finding]) -> None:
 
 def _graph(run: Run, doc: dict[str, Any], out: list[Finding]) -> str:
     row = (_trail(run, utils.doc_pk(doc["document_id"])).get("graph-service") or {}).get("terminal")
-    expected = "NOT_CONFIGURED" if not row else {"NOT_IMPLEMENTED": "NOT_IMPLEMENTED", "FAILED": "FAILED"}.get(row["status"], "NOT_IMPLEMENTED")
+    expected = "NOT_CONFIGURED" if not row else {"COMPLETED": "COMPLETED", "FAILED": "FAILED", "SKIPPED": "NOT_CONFIGURED"}.get(row["status"], "NOT_IMPLEMENTED")
     current = doc.get("graph_status")
     if current != expected:
         run.deps.registry.update_document(doc["document_id"], graph_status=expected)

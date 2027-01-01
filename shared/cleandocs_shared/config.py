@@ -63,6 +63,14 @@ class Settings(BaseSettings):
     ocr_pages_per_call: int = 4  # keeps each request well under Step Functions' 60 s HTTP Task cap
     ai_enrichment_enabled: bool = True
 
+    # document graph (graph-service only; empty = stage is skipped)
+    neo4j_uri: str = ""
+    neo4j_username: str = "neo4j"
+    neo4j_password: SecretStr = SecretStr("")
+    neo4j_database: str = "neo4j"
+    graph_hash_key: SecretStr = SecretStr("")  # 32+ chars; hashes the owner label before it goes to Neo4j. Changing it needs a rebuild
+    graph_known_orgs: str = ""  # extra organisation names separated by ;
+
     # service-to-service authentication (never commit a real value)
     service_auth_secret: SecretStr = SecretStr("")
 

@@ -37,6 +37,12 @@ def test_blueprint_services_are_free_docker_web_services_with_one_aws_tier_each(
         assert len(tiers) == 1 and tiers[0] in SECRET_GROUPS
 
 
+def test_only_graph_service_gets_the_neo4j_credentials():
+    assert "cleandocs-neo4j" in SECRET_GROUPS
+    with_neo4j = [s["name"] for s in BP["services"] if {"fromGroup": "cleandocs-neo4j"} in s["envVars"]]
+    assert with_neo4j == ["cleandocs-graph-service"]
+
+
 def test_iam_tiers_follow_the_phase_design():
     tier = {n: t for n, (t, _e) in SERVICES.items()}
     assert tier["upload"] == tier["archive"] == "ingest"
@@ -46,7 +52,7 @@ def test_iam_tiers_follow_the_phase_design():
 
 def test_no_secret_value_is_committed_and_secret_groups_are_not_defined_in_the_blueprint():
     text = (ROOT / "render.yaml").read_text()
-    for needle in ("AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "SERVICE_AUTH_SECRET"):
+    for needle in ("AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "SERVICE_AUTH_SECRET", "NEO4J_PASSWORD", "GRAPH_HASH_KEY"):
         assert needle not in text
     assert [g["name"] for g in BP["envVarGroups"]] == ["cleandocs-config"]
 

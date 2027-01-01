@@ -2,7 +2,7 @@
 
 [Back to the handbook index](README.md)
 
-Last updated: 2026-11-22. Owner: Rajat. Repo: https://github.com/roy777rajat/docindex (local `E:\dev\docindex`).
+Last updated: 2027-01-01. Owner: Rajat. Repo: https://github.com/roy777rajat/docindex (local `E:\dev\docindex`).
 Purpose of this file: one place that tells a new reader (or a new Claude session) what exists, how it fits together, what was
 decided, what is unfinished and what to improve. Companion docs are listed at the end.
 
@@ -49,7 +49,7 @@ you (curl/Postman) --> upload-service (Render) --> S3 raw/ + DynamoDB registry -
 | 13 | vector-indexing | Starts/polls the Bedrock ingestion job for the ingestion |
 | 14 | reconciliation | Evidence-based final status per document/ingestion (S3 objects, KB status, sidecar owner match) |
 | 15 | entity-extraction | Optional regex entity candidates (never blocks) |
-| 16 | graph | Skeleton only (`NOT_IMPLEMENTED`) |
+| 16 | graph | Links documents through the organisations they mention, in Neo4j (no personal data); `POST /api/v1/graph/expand` for the later RAG search |
 
 ## 4. Data and metadata
 - **S3 layout** (bucket `cleandocs-<account>-eu-west-1`): `raw/documents/<doc>/original/<file>` (immutable originals),
@@ -64,7 +64,7 @@ you (curl/Postman) --> upload-service (Render) --> S3 raw/ + DynamoDB registry -
 - **Owner model**: `owner` form field at upload, default `ADMIN` (reserved). Others are lower-cased labels (1-64 of `A-Za-z0-9._@-`).
   Single owner per document. The future query-api must enforce: `ADMIN` sees all, others only `owner == user`. Today it is only a label.
 
-## 5. What is DONE (all in Git; 175 automated tests pass on mocked AWS)
+## 5. What is DONE (all in Git; automated tests run on mocked AWS)
 | Phase | Result |
 |---|---|
 | 0-1 | Architecture, shared library (config, errors, audit, registry, pipeline, auth) |
@@ -81,9 +81,10 @@ you (curl/Postman) --> upload-service (Render) --> S3 raw/ + DynamoDB registry -
 ## 6. What is PENDING (planned, approved, not built)
 | Item | Notes |
 |---|---|
-| 10C registry GSI `owner-index` | Fast "list documents of owner X" (`GSI1PK=OWNER#<owner>`, `GSI1SK=<uploaded_at>#<doc_id>`); one GSI per CloudFormation update |
-| 10D deletion/purge **service** | Today covered by scripts (`cleandocs.ps1`). Service version = `POST /purge` with dry-run default, confirm phrase `DELETE-ALL-<account-id>`; would run on a widened `indexing` IAM tier (no separate tier, decided) |
-| query-api (RAG chatbot) | Not started. Needs owner enforcement, metadata filters, citations, rerank, answer model |
+| 10C registry index `owner-index` | **Code written and tested (mocked), NOT deployed.** Steps: `docs/graph.md`, "Roll out" |
+| 10E Neo4j document graph | **Code written and tested (mocked), NOT deployed.** See `docs/graph.md` |
+| query-api (RAG chatbot) | On hold (decided 2027-01-01). Needs owner enforcement, metadata filters, citations, rerank, answer model, graph `expand` |
+| 10D deletion **service** | Dropped (decided 2027-01-01): deletes are an admin task, done with `cleandocs.ps1` under your own AWS user, which now also cleans Neo4j |
 | Redeploy checks | `scripts/deploy-render.ps1` was never run against Render (use Manual Deploy if it fails) |
 
 ## 7. Known limitations and ENHANCEMENTS (decided "not now", revisit with the query-api)
@@ -95,7 +96,7 @@ you (curl/Postman) --> upload-service (Render) --> S3 raw/ + DynamoDB registry -
 5. **Handwriting**: plain text detection only; untested - test with a real sample.
 6. **Images inside Word/PDF**: not OCR'd. 7. **Formats**: `.pptx`, `.html`, `.md` not accepted; old `.doc` recognised but not processed.
 8. **OCR confidence** hides local damage (a grade card scored 96 with two damaged rows).
-9. Graph stage is a skeleton. 10. Replay tool stops at INDEX_READY. 11. Metadata-service language/doc-type rules are weak for Hindi (enrichment helps).
+9. The graph links organisations only (by decision: no personal data in Neo4j). 10. Replay tool stops at INDEX_READY. 11. Metadata-service language/doc-type rules are weak for Hindi (enrichment helps).
 12. Sidecar size (1,500 B) and S3 Vectors 2 KB filterable limit not tested at the maximum against real S3 Vectors.
 
 ## 8. Operating facts (this deployment)

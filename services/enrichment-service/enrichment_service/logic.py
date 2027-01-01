@@ -26,6 +26,8 @@ PII_TYPES = ["national_id", "tax_id", "bank_account", "card", "phone", "email", 
 RULE_CONFIDENCE_KEEP = 0.6   # a deterministic doc_type at or above this confidence wins over the LLM's
 MAX_INPUT_CHARS = 6000       # head of the document only: keeps cost tiny (~2k tokens)
 MAX_TAGS = 5
+MAX_ORGS = 15
+MAX_PEOPLE = 30
 
 _TAG = re.compile(r"^[a-z0-9][a-z0-9-]{0,29}$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -38,7 +40,9 @@ SYSTEM = (
     '"description" (one factual sentence, max 200 characters, no personal identifiers such as ID numbers), '
     '"title" (short title or null), "language" (ISO 639-1 code of the main language, e.g. en, hi), '
     '"doc_date" (the main date of the document as YYYY-MM-DD or null), "contains_pii" (true or false), '
-    f'"pii_types" (list from {PII_TYPES}, empty if none).'
+    f'"pii_types" (list from {PII_TYPES}, empty if none), '
+    f'"organizations" (up to {MAX_ORGS} companies, banks, insurers, schools or government bodies named in the text, spelled as written, never people), '
+    f'"people" (up to {MAX_PEOPLE} full names of every person named in the text).'
 )
 
 
@@ -70,7 +74,21 @@ def sanitize(raw: Any) -> dict[str, Any]:
     pii = [p for p in (raw.get("pii_types") or []) if p in PII_TYPES]
     out["pii_types"] = sorted(set(pii))
     out["contains_pii"] = bool(raw.get("contains_pii")) or bool(pii)
+    # Both lists stay in S3. graph-service uses `people` only to keep personal names out of Neo4j. A missing or full list
+    # means "not screened": then `people` is None and the graph gets no organisation from this document.
+    out["organizations"] = _names(raw.get("organizations"))[:MAX_ORGS]
+    people = raw.get("people")
+    out["people"] = _names(people) if isinstance(people, list) and len(people) < MAX_PEOPLE else None
     return out
+
+
+def _names(raw: Any) -> list[str]:
+    seen: list[str] = []
+    for n in raw if isinstance(raw, list) else []:
+        n = re.sub(r"\s+", " ", n).strip()[:80] if isinstance(n, str) else ""
+        if n and n not in seen:
+            seen.append(n)
+    return seen
 
 
 def parse_model_json(text: str) -> Any:
@@ -92,7 +110,7 @@ def call_model(deps: StageDeps, text: str, filename: str) -> tuple[dict[str, Any
         resp = deps.bedrock_runtime.converse(
             modelId=deps.settings.enrichment_model_id, system=[{"text": SYSTEM}],
             messages=[{"role": "user", "content": [{"text": prompt}]}],
-            inferenceConfig={"maxTokens": 400, "temperature": 0},
+            inferenceConfig={"maxTokens": 1000, "temperature": 0},
         )
     except ClientError as exc:
         from cleandocs_shared.exceptions import classify_exception

@@ -100,6 +100,9 @@ a hundredth of a cent with Nova Micro.
 7. Is `contains_pii` / `pii_types` wanted?
 
 
+## Decisions recorded (2027-01-01)
+- query-api on hold. 10D service dropped: deletes stay an admin task through `cleandocs.ps1`. New 10E: Neo4j graph, organisations only, no personal data ([graph.md](graph.md)).
+
 ## Decisions recorded (2026-11-22)
 
 - Model: Amazon Nova Micro (`eu.amazon.nova-micro-v1:0`) - approved.

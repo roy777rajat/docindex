@@ -9,6 +9,7 @@ What it removes
             BUDGET# counters only with --reset-budgets
   Trail     every row of document-ingest-trail
   KB        starts a data-source sync (S3 is now empty, so Bedrock removes the vectors) and waits for it, then counts vectors
+  Neo4j     every Document, Chunk and Organization node (needs secrets/neo4j.env; --skip-graph if that database is already gone)
 Refuses while a Step Functions execution is RUNNING. Keeps: bucket, tables, queues, state machines, KB, vector index, IAM, Render.
 Uses your default AWS credentials (admin). Overrides: --region --kb-id --ds-id --vector-bucket --index
 """
@@ -17,11 +18,16 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from pathlib import Path
 
 import boto3
 
 sys.path.insert(0, __import__("os").path.dirname(__file__))
 import _cfg  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "shared"))
+from cleandocs_shared.graph_store import open_admin_store  # noqa: E402
 
 PREFIXES = ["raw/", "processed/", "kb-source/", "tmp/"]
 REGISTRY_PREFIXES = ["DOC#", "INGEST#", "CHECKSUM#", "IDEMP#", "GATE#"]
@@ -73,6 +79,16 @@ def clean_table(table, keep, dry, label):
     return n
 
 
+def graph_documents(table):
+    kw, n = {"FilterExpression": "graph_status = :c", "ExpressionAttributeValues": {":c": "COMPLETED"}, "Select": "COUNT"}, 0
+    while True:
+        r = table.scan(**kw)
+        n += r["Count"]
+        if "LastEvaluatedKey" not in r:
+            return n
+        kw["ExclusiveStartKey"] = r["LastEvaluatedKey"]
+
+
 def running_executions(sfn):
     out = []
     for sm in sfn.list_state_machines()["stateMachines"]:
@@ -114,6 +130,7 @@ def main() -> int:
     ap.add_argument("--vector-bucket", default=None)
     ap.add_argument("--index", default=None)
     ap.add_argument("--reset-budgets", action="store_true")
+    ap.add_argument("--skip-graph", action="store_true", help="do not touch Neo4j (only when that database no longer exists)")
     a = ap.parse_args()
     sess = boto3.Session(region_name=a.region)
     cfg = _cfg.load(a.region)
@@ -131,6 +148,18 @@ def main() -> int:
         return 2
 
     s3, ddb, v = sess.client("s3"), sess.resource("dynamodb"), sess.client("s3vectors")
+    if not a.skip_graph:
+        graph = open_admin_store(ROOT)
+        if graph is None:
+            n = graph_documents(ddb.Table(cfg["registry"]))
+            if n and not dry:
+                print(f"{n} document(s) are in the Neo4j graph but Neo4j is not set up here (docs/graph.md). Nothing was deleted.")
+                return 2
+            print(f"  Neo4j        not set up here ({n} documents in the graph)")
+        else:
+            print(f"  Neo4j        {graph.counts()}")
+            if not dry:
+                graph.delete_all()
     clean_s3(s3, bucket, dry)
     keep_budget = a.reset_budgets
     clean_table(ddb.Table(cfg["registry"]), lambda pk: pk.split("#")[0] + "#" in REGISTRY_PREFIXES or (keep_budget and pk.startswith("BUDGET#")), dry, "registry")

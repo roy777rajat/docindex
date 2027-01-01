@@ -64,7 +64,7 @@ git add -A ; git commit -m "Point Render blueprint at the new AWS account" ; git
 ## 7. Render
 1. Dashboard -> Environment Groups -> create **before** the Blueprint (names must match exactly):
    `cleandocs-auth` (variable `SERVICE_AUTH_SECRET` = your saved secret), and `cleandocs-aws-ingest`, `cleandocs-aws-processing`, `cleandocs-aws-indexing` ("Add from .env", paste the matching file from `secrets\`).
-2. `Remove-Item -Recurse -Force secrets`
+2. Also create `cleandocs-neo4j` ([graph.md](graph.md)). Then `Remove-Item secrets\aws-*.env` (keep `neo4j.env`)
 3. New -> Blueprint -> repo `docindex`, branch `main`, file `render.yaml`, Blueprint name `cleandocs` -> Apply. 16 services build (several minutes each).
 4. Create a Render API key, then:
 ```powershell

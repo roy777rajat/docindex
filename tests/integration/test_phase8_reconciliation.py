@@ -3,6 +3,7 @@ import io
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from botocore.exceptions import ClientError
@@ -240,15 +241,15 @@ def test_chunk_text_integrity_is_verified_on_request(done):
     assert not f["chunk_text_integrity"]["ok"] and res["status"] == "FAILED"
 
 
-def test_graph_status_is_corrected_to_what_the_trail_shows_never_completed(done):
+def test_graph_status_is_corrected_to_what_the_trail_shows(done):
     done["reg"].update_document("d1", graph_status="COMPLETED")     # nothing in the trail supports this
     reconcile(done)
     f, d = checks(done, "d1")
     assert d["graph_status"] == "NOT_CONFIGURED" and "corrected" in f["graph_status"]["detail"]
-    trail(done, "graph-service", "d1")                                # a graph skeleton call is recorded as COMPLETED here
+    trail(done, "graph-service", "d1")                                # graph-service recorded a completed write
     done["reg"].update_document("d1", graph_status="NOT_CONFIGURED")
     reconcile(done, force=True)
-    assert done["reg"].get_document("d1")["graph_status"] == "NOT_IMPLEMENTED"
+    assert done["reg"].get_document("d1")["graph_status"] == "COMPLETED"
 
 
 def test_duplicates_are_verified_not_upgraded_and_ingestion_still_completes(env):
@@ -284,7 +285,7 @@ def test_time_budget_returns_partial_progress_and_resumes(env, monkeypatch):
         process(env, d)
     index(env)
     clock = iter(range(0, 10_000, 100))
-    monkeypatch.setattr(rlogic.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(rlogic, "time", SimpleNamespace(monotonic=lambda: next(clock)))   # this module only, not the whole process
     first = reconcile(env)
     assert first == {"complete": False, "documents_checked": 1, "documents_remaining": 1}
     second = reconcile(env)

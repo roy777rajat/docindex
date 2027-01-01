@@ -74,7 +74,7 @@ The index is built for the **query-api** you will add next, so retrieval can be 
 - **Clean, right-sized chunks.** Layout-aware splitting (headings, tables with repeated header rows, sentence-aware paragraphs with overlap), one chunk per object so a hit maps to one citation.
 - **Quality signals.** `ocr_confidence` and `ocr_low_confidence` let the chatbot warn "scanned text, may contain errors".
 - **Stable identity.** Chunk ids come from the text hash, so re-ingesting identical content does not create duplicates.
-- **Fast "my documents" lists.** Registry index by owner is planned (phase 10C).
+- **Fast "my documents" lists.** The registry has an index by owner (phase 10C).
 - Contract: [`docs/citations.md`](docs/citations.md).
 
 ---
@@ -120,7 +120,7 @@ The index is built for the **query-api** you will add next, so retrieval can be 
 | 13 | **vector-indexing** | Starts and polls the Bedrock ingestion job | Embedding and vector storage handled by AWS |
 | 14 | **reconciliation** | Re-checks S3 and the Knowledge Base; sets the final status with evidence | You can trust "COMPLETED" |
 | 15 | **entity-extraction** | Optional entity candidates (people, orgs, money, ids) | Foundation for a knowledge graph; never blocks |
-| 16 | **graph** | Skeleton for a future knowledge graph | Reserved extension point |
+| 16 | **graph** | Links documents that mention the same organisation, in Neo4j, without personal data | Related documents for the later RAG search; never blocks |
 
 Flow: `upload` -> workflow `cleandocs-ingestion` (`validation` -> `archive` for ZIPs -> `manifest`) -> per file, one at a time in workflow `cleandocs-file`
 (`validation` -> `normalization` -> `cleaning` -> `duplicate` -> `extraction` -> `metadata` -> `enrichment` -> `chunking` -> `embedding`, then optional
@@ -171,7 +171,7 @@ docindex/
 | 8 | Reconciliation (evidence-based statuses) | Done |
 | 9 | Render Blueprint and deployment | Deployed and verified |
 | 10A/10B | Owner at upload, richer chunk metadata, LLM enrichment | Deployed and verified |
-| 10C/10D | Owner index, deletion service | Pending (the `cleandocs.ps1` tools cover deletes today) |
+| 10C/10E | Owner index, Neo4j document graph ([guide](docs/graph.md)) | Code ready, not deployed |
 | Next | `query-api` (RAG chatbot with owner filtering and citations) | Not started |
 
 ## Quick start for developers (Windows PowerShell)

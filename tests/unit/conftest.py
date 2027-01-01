@@ -38,7 +38,11 @@ def registry_table():
             AttributeDefinitions=[
                 {"AttributeName": "PK", "AttributeType": "S"},
                 {"AttributeName": "SK", "AttributeType": "S"},
+                {"AttributeName": "GSI1PK", "AttributeType": "S"},
+                {"AttributeName": "GSI1SK", "AttributeType": "S"},
             ],
+            GlobalSecondaryIndexes=[{"IndexName": "owner-index", "Projection": {"ProjectionType": "ALL"}, "KeySchema": [
+                {"AttributeName": "GSI1PK", "KeyType": "HASH"}, {"AttributeName": "GSI1SK", "KeyType": "RANGE"}]}],
             BillingMode="PAY_PER_REQUEST",
         )
         yield table

@@ -5,6 +5,7 @@ Key layout (see docs/phase0-architecture.md section 6.3):
   INGEST#{id}   / META          ingestion state
   INGEST#{id}   / DOC#{id}      manifest membership (one per file or archive in the ingestion)
   IDEMP#{key}   / CLAIM         stored response for an Idempotency-Key
+Index `owner-index` (documents only): GSI1PK = OWNER#{owner}, GSI1SK = {uploaded_at}#{document_id}
 """
 from __future__ import annotations
 
@@ -17,6 +18,11 @@ from .models import DocumentStage, DocumentStatus, GraphStatus
 from .utils import from_dynamo, iso, registry_doc_pk, registry_ingest_pk, to_dynamo
 
 META = "META"
+OWNER_INDEX = "owner-index"
+
+
+def owner_index_keys(owner: str, uploaded_at: str, document_id: str) -> dict[str, str]:
+    return {"GSI1PK": f"OWNER#{owner}", "GSI1SK": f"{uploaded_at}#{document_id}"}
 
 
 def _is_conditional_failure(exc: ClientError) -> bool:
@@ -78,6 +84,7 @@ class Registry:
             "stage": DocumentStage.UPLOADED.value, "status": DocumentStatus.PROCESSING.value,
             "graph_status": GraphStatus.NOT_CONFIGURED.value, "indexing_state": "PENDING",
             "uploaded_at": now, "created_at": now, "updated_at": now,
+            **owner_index_keys(owner, now, document_id),
         })
 
     def get_document(self, document_id: str) -> dict[str, Any] | None:
@@ -86,6 +93,15 @@ class Registry:
 
     def update_document(self, document_id: str, **fields: Any) -> None:
         self._update(registry_doc_pk(document_id), META, fields)
+
+    def list_documents_by_owner(self, owner: str, limit: int = 50, cursor: dict[str, Any] | None = None) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        """Newest first. Returns (documents, cursor for the next page or None). The index is eventually consistent."""
+        kw: dict[str, Any] = {"IndexName": OWNER_INDEX, "KeyConditionExpression": Key("GSI1PK").eq(f"OWNER#{owner}"),
+                              "ScanIndexForward": False, "Limit": limit}
+        if cursor:
+            kw["ExclusiveStartKey"] = cursor
+        resp = self._t.query(**kw)
+        return [from_dynamo(i) for i in resp.get("Items", [])], resp.get("LastEvaluatedKey")
 
     # ---- ingestions and manifest membership ----
     def create_ingestion(self, *, ingestion_id: str, trace_id: str, label: str | None = None, owner: str = "ADMIN") -> bool:

@@ -31,6 +31,7 @@ class StageDeps:
     textract: Any = None
     bedrock_agent: Any = None
     bedrock_runtime: Any = None
+    graph: Any = None  # GraphStore, opened on first use by graph-service
 
 
 def stage_key(document_id: str, stage_dir: str, filename: str) -> str:
