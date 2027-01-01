@@ -82,3 +82,12 @@ def test_register_round_trip_and_vocabulary(registry_table):
     kind = lambda n: organization_kind(n.lower(), n.lower().split())  # noqa: E731
     assert [kind(x) for x in ("HDFC Bank", "Medi Assist Insurance TPA", "JIS College of Engineering", "Kolkata Municipal Corporation", "Apollo Diagnostics", "Foo Ltd")] == \
         ["bank", "insurer", "university", "government", "lab", "company"]
+
+
+def test_a_letter_wrong_in_the_models_copy_is_forgiven_only_when_the_right_name_is_in_the_text():
+    text = ["Name: Mina Example Relation: Daughter Primary Member: Ravi Example"]
+    f = find_people(REG, text, [], ["Ravi Example", "Mino Example"])                 # seen live: last letter wrong
+    assert f.about == ["P2", "P3"] and f.unmatched == []
+    assert find_people(REG, ["Ravi Example"], [], ["Mino Example"]).unmatched == ["Mino Example"]        # Mina is not in this text
+    other = find_people(REG, ["Mina Example and her cousin Mino Example"], [], ["Mino Example"])         # a real, different person
+    assert other.about == [] and other.unmatched == ["Mino Example"]

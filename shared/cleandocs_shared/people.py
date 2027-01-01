@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -86,6 +87,17 @@ def _contains(tokens: list[str], s: tuple[str, ...]) -> bool:
     return any(tuple(tokens[i:i + n]) == s for i in range(len(tokens) - n + 1))
 
 
+def _misspelt(name: str, register: FamilyRegister, hits: dict[str, set[int]], tok: list[list[str]]) -> str | None:
+    """The model sometimes copies a name with a wrong letter. Accept that only when the name as the model wrote it is nowhere in the
+    text, and exactly one family member whose correct name IS in the text is almost the same."""
+    words = _spelling(name)
+    if len(words) < 2 or any(set(words) <= set(t) for t in tok):
+        return None
+    near = {m.code for m in register.people if m.code in hits and any(
+        len(s) == len(words) and all(SequenceMatcher(None, a, b).ratio() >= 0.75 for a, b in zip(s, words)) for s in m.spellings())}
+    return near.pop() if len(near) == 1 else None
+
+
 def find_people(register: FamilyRegister, texts: list[str], named: list[str] | None = None, subjects: list[str] | None = None) -> PeopleFound:
     """`named` and `subjects` are the model's lists (everyone / whom the document is about). They only help to find register
     entries whose words really occur in the text; they never add a person."""
@@ -109,7 +121,7 @@ def find_people(register: FamilyRegister, texts: list[str], named: list[str] | N
         first = _spelling(m.name)[0]
         if m.code in hits and len(first) > 2 and not any(first in s for o in register.people if o is not m for s in o.spellings()):
             hits[m.code] |= {i for i, t in enumerate(tok) if first in t}
-    wanted = [(n, by_set.get(frozenset(_spelling(n)))) for n in subjects or []]
+    wanted = [(n, by_set.get(frozenset(_spelling(n))) or _misspelt(n, register, hits, tok)) for n in subjects or []]
     about = {c for _n, c in wanted if c in hits}
     if not subjects and len(hits) == 1:
         about = set(hits)

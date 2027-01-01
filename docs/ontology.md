@@ -2,7 +2,7 @@
 
 [Back to the handbook index](README.md)
 
-Agreed 2027-01-01. Step 11A (section 11) is written and tested but not deployed. Code: `shared/cleandocs_shared/ontology.py`, `people.py`.
+Agreed 2027-01-01. Step 11A (section 11) is live since 2027-01-01. Code: `shared/cleandocs_shared/ontology.py`, `people.py`.
 
 One standard format for what we take from every family document, whatever its layout. Names follow [schema.org](https://schema.org) where it has a fitting term.
 This repo is public: never write a real name, address or document number in this file. Examples use made-up data.
@@ -80,8 +80,9 @@ Matching rules:
 2. A full name or a listed spelling matches, in the order you wrote it. List "Example Asha" too if documents print the surname first. A first name alone counts only if the same document also has that person's full name.
 3. If two people fit, or nobody does, link nobody. If the document is about that unknown person, the name goes to `family-review`, and you decide.
 4. Doctors, teachers, officials and other signatories are never added.
-5. A longer name that starts with a listed name ("Asha Example Kumar") is read as the listed person. Use full names as printed.
-6. `recognise_by` values are compared inside AWS and are not sent to Neo4j.
+5. If the model copies a family name with a wrong letter, it still counts, but only when the correct name is in the text and the wrong one is not.
+6. A longer name that starts with a listed name ("Asha Example Kumar") is read as the listed person. Use full names as printed.
+7. `recognise_by` values are compared inside AWS and are not sent to Neo4j.
 
 ## 7. Extraction rules
 1. The model fills a fixed form for the document type. Unknown fields stay empty.

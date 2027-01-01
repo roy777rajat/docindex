@@ -84,7 +84,7 @@ you (curl/Postman) --> upload-service (Render) --> S3 raw/ + DynamoDB registry -
 ## 6. What is PENDING (planned, approved, not built)
 | Item | Notes |
 |---|---|
-| 11 Family ontology | **11A written and tested, NOT deployed**: 18 document types with subtypes, family register, people (code + name) in Neo4j, organisation kinds and short names, one family login (no owner filter). Next: 11B to 11E in `docs/ontology.md` |
+| 11 Family ontology | **11A deployed 2027-01-01 and checked on the 5 test files** (types, people per page and organisation kinds right; one sub-type came out as `policy` instead of `member_card`): 18 document types with subtypes, family register, people (code + name) in Neo4j, organisation kinds and short names, one family login (no owner filter). Next: 11B to 11E in `docs/ontology.md` |
 | query-api (RAG chatbot) | On hold (decided 2027-01-01). Needs owner enforcement, metadata filters, citations, rerank, answer model, graph `expand` |
 | 10D deletion **service** | Dropped (decided 2027-01-01): deletes are an admin task, done with `cleandocs.ps1` under your own AWS user, which now also cleans Neo4j |
 | Redeploy checks | `scripts/deploy-render.ps1` was never run against Render (use Manual Deploy if it fails) |
