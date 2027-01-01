@@ -38,7 +38,7 @@ def rebuild(deps, ids: list[str]) -> tuple[int, int, int]:
             r = run(deps, ProcessRequest(context=TraceContext(document_id=d, trace_id="graph-rebuild"))).result
             ok += 1
             unscreened += not r.get("privacy_screened")
-            print(f"  {d}  chunks {r['chunks']}, organisations {r['organizations']}, withheld {r['organizations_withheld']}")
+            print(f"  {d}  chunks {r['chunks']}, organisations {r['organizations']}, withheld {r['organizations_withheld']}, not found in text {r['organizations_not_found']}")
         except Exception as exc:  # noqa: BLE001
             failed += 1
             print(f"  {d}  FAILED {getattr(exc, 'code', type(exc).__name__)}")

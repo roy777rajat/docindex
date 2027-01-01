@@ -42,3 +42,11 @@ def test_graph_document_refuses_any_extra_field():
     for extra in ({"filename": "x.pdf"}, {"title": "t"}, {"owner": "bob"}, {"doc_type": "Meera Rao"}):
         with pytest.raises(ValidationError):
             GraphDocument(**{**ok, **extra})
+
+
+def test_grouping_key_ignores_order_and_split_names_need_three_words():
+    from cleandocs_shared.graph_privacy import organization_in_text, organization_key
+    assert organization_key("University of Technology, West Bengal") == organization_key("West Bengal University of Technology")
+    assert organization_key("HDFC Bank Ltd") != organization_key("ICICI Bank Ltd")
+    assert organization_in_text("HDFC Bank", "paid to HDFC\nBANK today") == "phrase"
+    assert organization_in_text("Bank of India", "India has many a bank") is None          # too short to match on loose words

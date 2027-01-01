@@ -18,8 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from cleandocs_shared import utils
 from cleandocs_shared.exceptions import PermanentBusinessFailure, ValidationFailure
-from cleandocs_shared.graph_privacy import (DOC_TYPES, ID, GraphChunk, GraphDocument, GraphOrg, organization_norm, owner_key,
-                                            safe_organization, titled_people)
+from cleandocs_shared.graph_privacy import (DOC_TYPES, ID, GraphChunk, GraphDocument, GraphOrg, organization_in_text, organization_norm,
+                                            owner_key, safe_organization, titled_people)
 from cleandocs_shared.graph_store import GraphStore
 from cleandocs_shared.models import ExecutionStatus, GraphStatus, ProcessRequest, ProcessResponse
 from cleandocs_shared.pipeline import StageDeps, load_document, read_object, require_input, stage_key
@@ -43,11 +43,6 @@ def _owner_key(deps: StageDeps, owner: str) -> str:
         raise ValidationFailure(str(exc), code="GRAPH_HASH_KEY_MISSING") from exc
 
 
-def _finder(name: str) -> re.Pattern[str]:
-    words = [re.escape(w) for w in name.split()]
-    return re.compile(r"(?<!\w)" + r"\s+".join(words) + r"(?!\w)", re.I)
-
-
 def build(deps: StageDeps, doc: dict[str, Any], chunks: list[dict[str, Any]], enrichment: dict[str, Any] | None) -> tuple[GraphDocument, dict[str, Any]]:
     """Everything that goes to Neo4j is decided here. Returns (graph document, numbers for the audit trail)."""
     did, owner, e = doc["document_id"], utils.doc_owner(doc), enrichment or {}
@@ -58,14 +53,17 @@ def build(deps: StageDeps, doc: dict[str, Any], chunks: list[dict[str, Any]], en
     candidates = e.get("organizations") or [] if screened else []
     people = list(e.get("people") or []) + [p for c in chunks for p in titled_people(c["text"])]
     found: dict[str, GraphOrg] = {}
+    withheld = not_found = 0
     for cand in candidates:
         ok = safe_organization(cand, people, owner, known)
         if not ok:
+            withheld += 1
             continue
         name, norm = ok
-        rx = _finder(name)
-        keys = [f"{did}/{c['chunk_id']}" for c in chunks if rx.search(c["text"])]   # must really occur in the text
+        hits = [(f"{did}/{c['chunk_id']}", organization_in_text(name, c["text"])) for c in chunks]   # must really occur in the text
+        keys = [k for k, how in hits if how == "phrase"] or [k for k, how in hits if how]
         if not keys:
+            not_found += 1
             continue
         if norm in found:
             found[norm].chunk_keys = sorted(set(found[norm].chunk_keys) | set(keys))
@@ -81,7 +79,7 @@ def build(deps: StageDeps, doc: dict[str, Any], chunks: list[dict[str, Any]], en
                            page_start=c.get("page_start"), page_end=c.get("page_end")) for c in chunks],
         organizations=list(found.values()),
     )
-    numbers = {"chunks": len(chunks), "organizations": len(found), "organizations_withheld": len(candidates) - len(found),
+    numbers = {"chunks": len(chunks), "organizations": len(found), "organizations_withheld": withheld, "organizations_not_found": not_found,
                "privacy_screened": int(screened)}
     return gdoc, numbers
 

@@ -15,7 +15,7 @@ S3 stays the source of truth. The graph can be emptied and rebuilt at any time.
 |---|---|
 | Document | document id, ingestion id, owner **hash**, doc type, language, file kind |
 | Chunk | chunk id, position, page numbers, document id, owner hash |
-| Organization | name, grouping key (`HDFC Bank Ltd.` = `HDFC BANK LIMITED`), owner hash |
+| Organization | name, grouping key (`HDFC Bank Ltd.` = `HDFC BANK LIMITED`; word order is ignored), owner hash |
 
 ## What is never stored
 People, emails, phone numbers, ID / account / policy numbers, amounts, dates, filenames, titles, descriptions, tags, snippets,
@@ -25,7 +25,7 @@ An organisation name is sent only if **all** of these hold:
 1. the enrichment model listed it as an organisation **and** returned a usable list of people to check against (both lists stay in S3);
 2. it contains a clear organisation word (Ltd, Bank, Insurance, University, Department ...) or is on the known list;
 3. it shares no word with any person found in the document, nor with the owner label;
-4. it has no long number, `@` or URL, and really occurs in a chunk.
+4. it has no long number, `@` or URL, and really occurs in a chunk (as written, or, for names of three or more words, all words in the same chunk, because OCR can split a name).
 
 Names like "Sharma Traders" or "Gupta Clinic" are left out on purpose: they are usually a person's name.
 Limits: a company registered under a person's name ("Rajat Kumar Ltd") passes if the model did not list that person. Only the first 6,000

@@ -95,7 +95,7 @@ def post(c):
 def test_document_is_linked_and_no_personal_data_is_sent(env):
     drv = FakeDriver()
     r = post(env["make"](drv)[0]).json()
-    assert r["status"] == "COMPLETED" and r["result"]["organizations"] == 1 and r["result"]["organizations_withheld"] == 3
+    assert r["status"] == "COMPLETED" and r["result"]["organizations"] == 1 and r["result"]["organizations_withheld"] == 2 and r["result"]["organizations_not_found"] == 1
     sent = json.dumps([p for _q, p in drv.calls]).lower()
     for s in SECRETS:
         assert s not in sent, s
@@ -168,3 +168,14 @@ def test_backfill_gives_old_rows_their_keys_once(env):
     assert bf.backfill(t, False) == 1 and adm.owner_documents(t, "bob") == {}
     assert bf.backfill(t, True) == 1 and list(adm.owner_documents(t, "bob")) == ["d1"]
     assert bf.backfill(t, True) == 0
+
+
+def test_a_name_split_by_ocr_links_to_the_same_name_in_another_order(env):
+    """Seen live: a watermarked scan, and the model wrote the name in a different order than the other document."""
+    env["put"]("metadata/enrichment.json", {"organizations": ["university of technology, west bengal", "west bengal university of technology"], "people": ["Rajat Kumar"]})
+    env["put"]("chunks/chunks.json", {"chunks": [{"chunk_id": "c0", "index": 0, "text": "Utech\nWEST BENGAL\nOf\nUNIVERSITY OF TECHNOLOGY\nRAJAT KUMAR"}]})
+    drv = FakeDriver()
+    r = post(env["make"](drv)[0]).json()
+    orgs = drv.calls[-1][1]["organizations"]
+    assert r["result"]["organizations"] == 1 and orgs[0]["norm"] == "bengal technology university west" and orgs[0]["chunk_keys"] == ["d1/c0"]
+    assert "kumar" not in json.dumps([p for _q, p in drv.calls]).lower()

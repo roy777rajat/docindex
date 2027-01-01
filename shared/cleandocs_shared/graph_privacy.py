@@ -44,8 +44,22 @@ def organization_norm(name: str) -> str:
     return " ".join(toks)
 
 
+def organization_key(name: str) -> str:
+    """Word order does not matter: 'University of Technology, West Bengal' = 'West Bengal University of Technology'."""
+    return " ".join(sorted({t for t in organization_norm(name).split() if t not in _FILLER}))
+
+
+def organization_in_text(name: str, text: str) -> str | None:
+    """'phrase' when the name occurs as written, 'words' when a longer name was split up by OCR (3+ distinct words, all there)."""
+    words = [re.escape(w) for w in name.split()]
+    if re.search(r"(?<!\w)" + r"\s+".join(words) + r"(?!\w)", text, re.I):
+        return "phrase"
+    key = set(organization_key(name).split())
+    return "words" if len(key) >= 3 and key <= set(_tokens(text)) else None
+
+
 def safe_organization(name: str, people: list[str], owner: str, known: frozenset[str] = frozenset()) -> tuple[str, str] | None:
-    """(display name, norm) when the name is clearly an organisation and contains no part of a person's name; else None."""
+    """(display name, grouping key) when the name is clearly an organisation and contains no part of a person's name; else None."""
     name = re.sub(r"\s+", " ", str(name)).strip(" .,;:-")
     if not 2 <= len(name) <= 80 or re.search(r"\d{3,}|[@/\\:#]", name):
         return None
@@ -53,7 +67,7 @@ def safe_organization(name: str, people: list[str], owner: str, known: frozenset
     if not norm:
         return None
     if norm in KNOWN_ORGS or norm in known:
-        return name, norm
+        return name, organization_key(name) or norm
     if not set(toks) & ORG_WORDS:
         return None
     if not [t for t in toks if t not in ORG_WORDS | _LEGAL | _FILLER]:   # "The Bank", "Insurance Company Ltd"
@@ -63,7 +77,7 @@ def safe_organization(name: str, people: list[str], owner: str, known: frozenset
         personal |= {t for t in _tokens(owner) if len(t) > 2}
     if personal & set(toks):
         return None
-    return name, norm
+    return name, organization_key(name)
 
 
 def owner_key(owner: str, hash_key: str) -> str:
