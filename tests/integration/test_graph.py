@@ -123,18 +123,14 @@ def test_not_configured_is_skipped_and_neo4j_down_never_touches_the_document(env
     assert post(env["make"](FakeDriver(), graph_hash_key="short")[0]).json()["error_code"] == "GRAPH_HASH_KEY_MISSING"
 
 
-def test_expand_is_limited_to_the_owner_and_needs_one(env):
+def test_expand_needs_the_secret_and_returns_related_chunks(env):
     drv = FakeDriver(rows=[{"document_id": "d2", "chunk_id": "c9", "shared_organizations": ["HDFC Bank Ltd"]}])
     c, _ = env["make"](drv)
-    body = {"owner": "Bob", "seeds": [{"document_id": "d1", "chunk_id": "c1"}]}
+    body = {"seeds": [{"document_id": "d1", "chunk_id": "c1"}]}
     assert c.post("/api/v1/graph/expand", json=body).status_code == 401
     assert c.post("/api/v1/graph/expand", headers=AUTH, json=body).json()["related"][0]["document_id"] == "d2"
-    p = drv.calls[-1][1]
-    assert p["all_owners"] is False and p["seeds"] == ["d1/c1"] and p["seed_documents"] == ["d1"]
-    c.post("/api/v1/graph/expand", headers=AUTH, json={**body, "owner": "admin"})
-    assert drv.calls[-1][1]["all_owners"] is True
-    assert c.post("/api/v1/graph/expand", headers=AUTH, json={**body, "owner": " "}).status_code == 422
-    assert c.post("/api/v1/graph/expand", headers=AUTH, json={"seeds": body["seeds"]}).status_code == 422
+    assert drv.calls[-1][1] == {"seeds": ["d1/c1"], "seed_documents": ["d1"], "limit": 10}
+    assert c.post("/api/v1/graph/expand", headers=AUTH, json={"seeds": []}).status_code == 422
 
 
 def test_rebuild_uses_the_same_filter(env):
@@ -177,5 +173,30 @@ def test_a_name_split_by_ocr_links_to_the_same_name_in_another_order(env):
     drv = FakeDriver()
     r = post(env["make"](drv)[0]).json()
     orgs = drv.calls[-1][1]["organizations"]
-    assert r["result"]["organizations"] == 1 and orgs[0]["norm"] == "bengal technology university west" and orgs[0]["chunk_keys"] == ["d1/c0"]
+    assert r["result"]["organizations"] == 1 and orgs[0]["kind"] == "university" and orgs[0]["norm"] == "bengal technology university west" and orgs[0]["chunk_keys"] == ["d1/c0"]
     assert "kumar" not in json.dumps([p for _q, p in drv.calls]).lower()
+
+
+def test_family_members_are_linked_by_code_and_name_and_strangers_never(env):
+    from cleandocs_shared.people import FamilyRegister
+    env["reg"].put_family(FamilyRegister(people=[{"code": "P1", "name": "Meera Rao", "role": "self"}, {"code": "P2", "name": "Anil Rao", "role": "spouse"}]))
+    env["reg"].update_document("d1", doc_subtype="policy", doc_date="2025-01-31")
+    env["put"]("metadata/enrichment.json", {**ENRICHED, "subjects": ["Meera Rao"]})
+    drv = FakeDriver()
+    r = post(env["make"](drv)[0]).json()
+    p = drv.calls[-1][1]
+    assert r["result"]["people"] == 1 and r["result"]["about"] == 1
+    assert p["people"] == [{"code": "P1", "name": "Meera Rao", "role": "self", "about_role": "member", "chunk_keys": ["d1/c0", "d1/c1"]}]
+    assert p["doc_subtype"] == "policy" and p["year"] == 2025 and p["organizations"][0]["kind"] == "bank"
+    sent = json.dumps([x for _q, x in drv.calls]).lower()
+    for secret in ("rajat", "abcde1234f", "998877", "4,500", "2025-01-31", "example", "policy.pdf", "bob"):
+        assert secret not in sent, secret
+
+
+def test_short_names_and_kinds_join_across_documents(env):
+    env["put"]("metadata/enrichment.json", {"organizations": ["TCS", "Tata Consultancy Services Ltd"], "people": []})
+    env["put"]("chunks/chunks.json", {"chunks": [{"chunk_id": "c0", "index": 0, "text": "TCS - Kolkata"}, {"chunk_id": "c1", "index": 1, "text": "Tata Consultancy Services Ltd."}]})
+    drv = FakeDriver()
+    post(env["make"](drv)[0])
+    o = drv.calls[-1][1]["organizations"]
+    assert len(o) == 1 and o[0]["name"] == "Tata Consultancy Services" and o[0]["kind"] == "company" and o[0]["chunk_keys"] == ["d1/c0", "d1/c1"]

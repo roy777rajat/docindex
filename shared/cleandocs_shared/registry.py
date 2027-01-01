@@ -4,6 +4,7 @@ Key layout (see docs/phase0-architecture.md section 6.3):
   DOC#{id}      / META          document state
   INGEST#{id}   / META          ingestion state
   INGEST#{id}   / DOC#{id}      manifest membership (one per file or archive in the ingestion)
+  FAMILY#REGISTER / META        family members and assets (docs/ontology.md); kept by delete-all
   IDEMP#{key}   / CLAIM         stored response for an Idempotency-Key
 Index `owner-index` (documents only): GSI1PK = OWNER#{owner}, GSI1SK = {uploaded_at}#{document_id}
 """
@@ -145,6 +146,17 @@ class Registry:
             if "LastEvaluatedKey" not in resp:
                 return items
             kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+
+    # ---- family register (one item; written only by scripts/family_register.py) ----
+    def get_family(self) -> Any:
+        """FamilyRegister or None."""
+        from .people import FamilyRegister
+
+        item = self._t.get_item(Key={"PK": "FAMILY#REGISTER", "SK": META}).get("Item")
+        return FamilyRegister.model_validate(from_dynamo(item["register"])) if item else None
+
+    def put_family(self, register: Any) -> None:
+        self._t.put_item(Item={"PK": "FAMILY#REGISTER", "SK": META, "register": to_dynamo(register.model_dump()), "updated_at": iso()})
 
     # ---- idempotency keys ----
     def get_idempotent_response(self, key: str) -> dict[str, Any] | None:

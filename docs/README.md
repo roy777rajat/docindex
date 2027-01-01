@@ -24,6 +24,7 @@ Everything you need to run, change, move and clean up CleanDocs AI. Open the gui
 | [Orchestration](phase7-orchestration.md) | The Step Functions workflows and the gate |
 | [AWS infrastructure](phase2-infrastructure.md) | The first deployment of the core stack |
 | [Document graph](graph.md) | Neo4j: what is stored, what never is, set-up, rebuild, use by the later RAG search |
+| [Family document ontology](ontology.md) | The standard format for people, organisations, document types and links; the family register |
 
 ## The commands you will use most (PowerShell, from `E:\dev\docindex`)
 ```powershell

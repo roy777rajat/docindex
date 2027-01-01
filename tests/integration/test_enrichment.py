@@ -122,3 +122,24 @@ def test_names_are_kept_in_s3_only_and_an_unusable_people_list_means_not_screene
     assert stored["data"]["organizations"] == ["HDFC Bank Ltd"] and stored["data"]["people"] == ["Meera Rao"]
     assert "Meera" not in json.dumps(r) and "Meera" not in str(env["reg"].get_document("d1"))   # not in workflow state or registry
     assert sanitize(GOOD)["people"] is None and sanitize({**GOOD, "people": [f"P {i}" for i in range(30)]})["people"] is None
+
+
+def test_family_type_subtype_and_about_reach_the_registry_but_unknown_names_stay_out_of_the_workflow(env):
+    from cleandocs_shared.people import FamilyRegister
+    env["reg"].put_family(FamilyRegister(people=[{"code": "P1", "name": "Meera Rao", "role": "self"}]))
+    ext = {"data": {"pages": [{"page": 1, "blocks": [{"id": "b", "text": "Patient: Mrs. MEERA RAO  Haemoglobin 12.1  Dr Anil Sen"}]}]}}
+    env["aws"]["s3"].put_object(Bucket=env["aws"]["bucket"], Key="processed/documents/d1/extraction/extraction.json", Body=json.dumps(ext).encode())
+    answer = {**GOOD, "doc_type": "medical", "doc_subtype": "blood_test", "people": ["Meera Rao", "Anil Sen"], "subjects": ["Meera Rao", "Zed Unknown"]}
+    r = post(env["client"](FakeBedrock(answer))).json()
+    d = env["reg"].get_document("d1")
+    assert d["doc_type"] == "medical" and d["doc_subtype"] == "blood_test" and d["about"] == ["P1"] and d["people_unmatched"] == ["Zed Unknown"]
+    assert r["result"]["about"] == ["P1"] and "Zed" not in json.dumps(r) and "Meera" not in json.dumps(r["result"]["about"])
+
+
+def test_subtype_must_belong_to_the_type_and_broad_rules_no_longer_win():
+    assert sanitize({**GOOD, "doc_type": "education", "doc_subtype": "marksheet"})["doc_subtype"] == "marksheet"
+    assert sanitize({**GOOD, "doc_type": "education", "doc_subtype": "passport"})["doc_subtype"] is None
+    medical = sanitize({**GOOD, "doc_type": "medical", "doc_subtype": "blood_test"})
+    m = merge({"doc_type": "report", "doc_type_confidence": 0.9}, medical)
+    assert m["doc_type"] == "medical" and m["doc_subtype"] == "blood_test"
+    assert merge({"doc_type": "invoice", "doc_type_confidence": 0.9}, medical)["doc_subtype"] is None

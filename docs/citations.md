@@ -15,8 +15,9 @@ Sidecar attributes (short keys, well under the Bedrock ~1 KB / 35-key metadata l
 | `parent_document_id`, `archive_entry_path` | set for files extracted from a ZIP, so the citation names the archive entry |
 | `page_start`, `page_end` | page range (PDF/images/TIFF) when known |
 | `section` | heading path where the chunk starts, truncated to 120 chars, when known |
-| `ingestion_id`, `doc_type` | filtering |
-| `owner` | access label: `ADMIN` (reserved) or a lower-case user id; query-api filters `owner == user` (ADMIN: no filter). Legacy rows count as ADMIN |
+| `ingestion_id`, `doc_type`, `doc_subtype`, `year` | filtering; types and subtypes are the closed lists of [ontology.md](ontology.md) |
+| `about` | codes of the family members the document concerns, e.g. `["P1"]` (phase 11A) |
+| `owner` | who uploaded it. Not an access rule any more: the family shares one login and sees everything (decided 2027-01-01) |
 | `file_kind`, `language` | filtering (omitted when unknown) |
 | `uploaded_at` | epoch seconds (number) for date-range filters |
 | `ocr_confidence` | only when the extraction step recorded it |

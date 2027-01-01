@@ -36,6 +36,11 @@ def _epoch(iso_ts: str | None) -> int | None:
         return None
 
 
+def _year(doc_date: str | None) -> int | None:
+    y = str(doc_date or "")[:4]
+    return int(y) if y.isdigit() and 1900 <= int(y) <= 2100 else None
+
+
 def build_attributes(doc: dict[str, Any], meta: dict[str, Any], chunk: dict[str, Any]) -> dict[str, Any]:
     """Citation attributes. Absent locators are omitted, never invented. Everything else is resolvable via the
     chunk manifest and registry using document_id + chunk_id."""
@@ -48,6 +53,7 @@ def build_attributes(doc: dict[str, Any], meta: dict[str, Any], chunk: dict[str,
     optional = {"file_kind": doc.get("file_kind"), "language": meta.get("language") or doc.get("language"),
                 "uploaded_at": _epoch(doc.get("uploaded_at")), "ocr_confidence": doc.get("avg_ocr_confidence"),
                 "ocr_low_confidence": doc.get("ocr_low_confidence"),
+                "doc_subtype": doc.get("doc_subtype"), "about": list(doc.get("about") or [])[:20] or None, "year": _year(doc.get("doc_date")),
                 "doc_date": doc.get("doc_date"), "tags": list(doc.get("tags") or []) or None,
                 "has_pii": doc.get("contains_pii") if doc.get("enriched") else None,
                 "parent_document_id": doc.get("parent_document_id"),

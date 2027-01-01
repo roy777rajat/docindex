@@ -1,0 +1,10 @@
+{
+  "people": [
+    {"code": "P1", "name": "Asha Example", "role": "self", "also_written": ["A. Example", "Example Asha"]},
+    {"code": "P2", "name": "Ravi Example", "role": "spouse", "also_written": []},
+    {"code": "P3", "name": "Mina Example", "role": "child", "also_written": []}
+  ],
+  "assets": [
+    {"code": "A1", "kind": "flat", "label": "Main flat", "recognise_by": ["HOLDING-0000"]}
+  ]
+}

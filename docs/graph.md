@@ -2,34 +2,37 @@
 
 [Back to the handbook index](README.md)
 
-Links documents that mention the same organisation, so a later RAG search can follow a hit into related documents.
-S3 stays the source of truth. The graph can be emptied and rebuilt at any time.
+Links documents that name the same organisation or family member, so a later RAG search can follow a hit into related documents.
+S3 and DynamoDB stay the source of truth. The graph can be emptied and rebuilt at any time. Vocabulary and rules: [ontology.md](ontology.md).
 
 ## What is stored
 ```
 (:Document)-[:EXTRACTED_FROM]->(:Document)     file -> the ZIP it came from
+(:Document)-[:ABOUT {role}]->(:Person)         whom the document concerns (student, patient, holder ...)
 (:Chunk)-[:PART_OF]->(:Document)
-(:Chunk)-[:MENTIONS]->(:Organization)          one node per owner and name, shared by all of that owner's documents
+(:Chunk)-[:MENTIONS]->(:Person)                family member named on that page
+(:Chunk)-[:MENTIONS]->(:Organization)          organisation named in that text
 ```
 | Node | Properties |
 |---|---|
-| Document | document id, ingestion id, owner **hash**, doc type, language, file kind |
-| Chunk | chunk id, position, page numbers, document id, owner hash |
-| Organization | name, grouping key (`HDFC Bank Ltd.` = `HDFC BANK LIMITED`; word order is ignored), owner hash |
+| Document | document id, ingestion id, uploader **hash**, doc type, subtype, year, language, file kind |
+| Chunk | chunk id, position, page numbers, document id |
+| Person | code, name, family role: **only people on the family register** |
+| Organization | name, kind (bank, hospital, school ...), grouping key. Word order, legal suffixes and known short names (`TCS`) do not matter |
 
 ## What is never stored
-People, emails, phone numbers, ID / account / policy numbers, amounts, dates, filenames, titles, descriptions, tags, snippets,
-document text, and the plain owner label. Rules: `shared/cleandocs_shared/graph_privacy.py` (one place, fails closed).
+Names of anybody who is not on the register, emails, phone numbers, ID / account / policy numbers, dates of birth, addresses, amounts, marks,
+test results, filenames, titles, descriptions, tags or document text. Rules: `shared/cleandocs_shared/graph_privacy.py` (one place, fails closed).
 
 An organisation name is sent only if **all** of these hold:
 1. the enrichment model listed it as an organisation **and** returned a usable list of people to check against (both lists stay in S3);
 2. it contains a clear organisation word (Ltd, Bank, Insurance, University, Department ...) or is on the known list;
-3. it shares no word with any person found in the document, nor with the owner label;
+3. it shares no word with any person found in the document, nor with the uploader label;
 4. it has no long number, `@` or URL, and really occurs in a chunk (as written, or, for names of three or more words, all words in the same chunk, because OCR can split a name).
 
 Names like "Sharma Traders" or "Gupta Clinic" are left out on purpose: they are usually a person's name.
-Limits: a company registered under a person's name ("Rajat Kumar Ltd") passes if the model did not list that person. Only the first 6,000
-characters of a document are read for names. Abbreviations are not merged (SBI and State Bank of India are two nodes).
+Limits: a company registered under a person's name ("Asha Example Ltd") passes if the model did not list that person. Only the first 6,000
+characters of a document are read for organisations (family members are searched in the whole text).
 Add names that are refused but safe with the setting `GRAPH_KNOWN_ORGS` (`Zerodha;Tata Motors`).
 
 ## Set up (once)
@@ -72,9 +75,9 @@ update both copies of the settings, run `graph-rebuild -Apply -Fresh`.
 ## For the later RAG search
 `POST /api/v1/graph/expand` on graph-service, with the bearer secret:
 ```json
-{"owner": "bob", "seeds": [{"document_id": "doc_x", "chunk_id": "c0001-ab12cd34"}], "limit": 10}
+{"seeds": [{"document_id": "doc_x", "chunk_id": "c0001-ab12cd34"}], "limit": 10}
 ```
-Returns chunks of **other** documents that mention the same organisations, most shared first. `owner` must come from the caller's own login;
-`ADMIN` sees all owners. Read the text of the returned chunks from `kb-source/<document_id>/<chunk_id>.txt`.
+Returns chunks of **other** documents that mention the same organisations, most shared first. There is no owner filter: the whole family sees every
+document, so the caller must have logged in first. Read the text of the returned chunks from `kb-source/<document_id>/<chunk_id>.txt`.
 
 `graph_status`: `COMPLETED` (written), `FAILED` (Neo4j not reachable or misconfigured), `NOT_CONFIGURED` (no Neo4j settings), `NOT_IMPLEMENTED` (processed before 10E).
