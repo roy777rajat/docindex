@@ -77,12 +77,13 @@ you (curl/Postman) --> upload-service (Render) --> S3 raw/ + DynamoDB registry -
 | 10B | enrichment-service (Nova Micro `eu.amazon.nova-micro-v1:0`), soft stage before chunking, monthly cap 1,000 docs, tags/doc_date/has_pii in chunks |
 | 10-extra | OCR confidence + `ocr_low_confidence` (<80) saved; admin tools (`cleandocs.ps1`: list, delete one, delete all), `warm-up.ps1`, `show-config.ps1`, `teardown-account.ps1` |
 | Verified live | After 10A/10B deploy: 2-file ZIP with `owner=bob` COMPLETED, reconciliation OK, Enrichment step ran |
+| 10C | `owner-index` on the registry (deployed 2027-01-01, old rows backfilled); `cleandocs.ps1 list -Owner bob` |
+| 10E | Neo4j document graph in graph-service (deployed 2027-01-01): organisations only, no personal data; `graph-status`, `graph-rebuild`; deletes clean Neo4j first. See `docs/graph.md` |
+| Verified live (2027-01-01) | Both test ZIPs deleted and re-uploaded: 5 of 5 files COMPLETED and in the graph; the two university documents are linked; every stored property checked, no personal data. `POST /api/v1/graph/expand` itself not yet called live |
 
 ## 6. What is PENDING (planned, approved, not built)
 | Item | Notes |
 |---|---|
-| 10C registry index `owner-index` | **Code written and tested (mocked), NOT deployed.** Steps: `docs/graph.md`, "Roll out" |
-| 10E Neo4j document graph | **Code written and tested (mocked), NOT deployed.** See `docs/graph.md` |
 | query-api (RAG chatbot) | On hold (decided 2027-01-01). Needs owner enforcement, metadata filters, citations, rerank, answer model, graph `expand` |
 | 10D deletion **service** | Dropped (decided 2027-01-01): deletes are an admin task, done with `cleandocs.ps1` under your own AWS user, which now also cleans Neo4j |
 | Redeploy checks | `scripts/deploy-render.ps1` was never run against Render (use Manual Deploy if it fails) |
@@ -98,6 +99,7 @@ you (curl/Postman) --> upload-service (Render) --> S3 raw/ + DynamoDB registry -
 8. **OCR confidence** hides local damage (a grade card scored 96 with two damaged rows).
 9. The graph links organisations only (by decision: no personal data in Neo4j). 10. Replay tool stops at INDEX_READY. 11. Metadata-service language/doc-type rules are weak for Hindi (enrichment helps).
 12. Sidecar size (1,500 B) and S3 Vectors 2 KB filterable limit not tested at the maximum against real S3 Vectors.
+13. `has_pii` from the LLM is unreliable (a certificate with a name was marked false): never use it to protect data. 14. Neo4j Aura Free pauses after 3 idle days and is deleted after about 30 days paused; `graph-rebuild -Apply -Fresh` restores it from S3.
 
 ## 8. Operating facts (this deployment)
 | Thing | Value (account <ACCOUNT_ID>, eu-west-1) |

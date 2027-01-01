@@ -171,7 +171,7 @@ docindex/
 | 8 | Reconciliation (evidence-based statuses) | Done |
 | 9 | Render Blueprint and deployment | Deployed and verified |
 | 10A/10B | Owner at upload, richer chunk metadata, LLM enrichment | Deployed and verified |
-| 10C/10E | Owner index, Neo4j document graph ([guide](docs/graph.md)) | Code ready, not deployed |
+| 10C/10E | Owner index, Neo4j document graph ([guide](docs/graph.md)) | Deployed and verified |
 | Next | `query-api` (RAG chatbot with owner filtering and citations) | Not started |
 
 ## Quick start for developers (Windows PowerShell)
