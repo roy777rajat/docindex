@@ -15,7 +15,7 @@ Last updated: 2027-01-02. Owner: Rajat. Repo: https://github.com/roy777rajat/doc
 | Family register | loaded in DynamoDB (`FAMILY#REGISTER`), source `secrets/family.json` on Rajat's PC only | 3 people, no assets yet |
 | Test data | 2 ZIPs with 5 PDFs (certificate, marksheet, cheque, employment letter, family insurance cards) | all COMPLETED, right type, right person per page |
 
-**Next actions, in this order** (details in section 6): A. try the operations console on the PC, then A2. deploy approvals and email, B. phase 11B + 11C, C. phase 11D + 11E, D. query-api.
+**Next actions, in this order** (details in section 6): change the service secret (small items), then B. phase 11B + 11C, C. phase 11D + 11E, D. query-api.
 
 **How a change goes live:** Claude edits and tests in its own workspace -> saves to `E:\dev\docindex` -> Rajat reviews, commits, pushes -> Claude deploys the changed
 Render services after Rajat says so. Render builds from GitHub, so a deploy before the push ships the old code.
@@ -107,9 +107,9 @@ you (curl/Postman) --> upload-service (Render) --> S3 raw/ + DynamoDB registry -
 ## 6. TO-DO, in order
 
 ### A. Operations console (before query-api; temporary)
-**Status 2027-01-01: built and saved in `E:\dev\docindex`, tested on mocked AWS (10 tests), not yet run on the PC or against live AWS. Rajat commits the code after trying it.**
+**Status 2027-01-02: in Git (`3ddef96`) and in use on the PC.** Upload, live view and restart were used on live AWS. Not tried live yet: pause, terminate, delete from the page.
 Start: `.\scripts\console.ps1`. Guide: `docs/console.md`. Code: `scripts/console/`, plus `document_view()` in `shared/cleandocs_shared/graph_store.py`. No Render deploy needed.
-Still to do: first run on the PC with one small file, then try pause, stop, restart and delete; fix what shows up; then start B.
+Still to do: try pause, terminate and delete once.
 
 A page that runs **only on Rajat's PC** (it uses the admin AWS login and can delete everything, so it is never put on the internet).
 | # | Requirement |
@@ -125,12 +125,12 @@ A page that runs **only on Rajat's PC** (it uses the admin AWS login and can del
 
 Do not poll Render in the background: 16 services share 750 free hours a month, and every health check keeps them awake.
 
-### A2. Approvals and email (built 2027-01-02, not deployed yet)
-**Status: built and saved in `E:\dev\docindex`. 13 new tests; they run the real workflow definitions with the real Lambda on mocked AWS. Not deployed, no real email sent yet.** Guide: `docs/approvals.md`.
+### A2. Approvals and email (live since 2027-01-02)
+**Status: Deployed 2027-01-02. Live test with one bad scan (33% confidence): asked by email, declined from the email link, restarted in the console, asked again, approved, COMPLETED.** Not tried live yet: a failed step, no answer in time. Guide: `docs/approvals.md`.
 - New Lambda `cleandocs-review` (`workers/review/`), HTTP API `cleandocs-review` (one path, throttled) for the links, rules in `shared/cleandocs_shared/review.py`, new states in `workflows/asl.py`.
 - Three switches, all off by default, stored in `cleandocs-registry` (`SETTINGS#NOTIFY`), changed in the console under Approvals. No Render deploy needed.
 - Email goes through SES, not SNS: SNS can only send plain text. The SES account is in the sandbox, so every address must be confirmed once.
-- To do: Rajat runs `deploy-orchestration.ps1`, saves the address, sends a test email, switches on, tries one bad scan (approve) and one (decline).
+- To do: test a file without any text (the question after a failed step).
 - Limit: the other files of a ZIP are indexed only after every question of that ZIP is answered.
 
 ### B. Phase 11B + 11C: facts from education and medical documents, with table reading
@@ -154,6 +154,7 @@ Test on 2027-01-01: plain vector search already found both university papers, bu
 | Insurance test file | its chunk metadata lacks person P3 until it is uploaded again (the graph is right) |
 | Account id and KB id | still visible in `render.yaml`, `build_render_yaml.py`, `cleandocs-core.yaml`; make the repo private if possible |
 | `scripts/deploy-render.ps1` | never run against Render; Claude deploys through the Render connector |
+| `SERVICE_AUTH_SECRET` | it was pasted in a chat on 2027-01-02: change it in Render (`cleandocs-auth`), redeploy the 16 services, then run `deploy-orchestration.ps1` with the new value |
 | AWS connector | `aws-api-mcp-server` is being retired; move to the AWS MCP Server at some point |
 
 ### Decisions log
