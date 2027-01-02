@@ -9,6 +9,8 @@ Everything you need to run, change, move and clean up CleanDocs AI. Open the gui
 | c | [Set up in a new AWS account](new-account-setup.md) | You want a **fresh infrastructure** in a new account: values you need, where to find them, step by step |
 | d | [Delete documents](delete-documents.md) | You want to **delete one file, several files, a whole upload or everything** (and re-ingest) |
 | e | [Deploy to Render and push to Git](render-and-git-deploy.md) | You changed code or settings and need to **push and deploy** the right part |
+| f | [Operations console](console.md) | You want **one page** to upload, watch every step live, pause, stop, restart and delete (runs on your PC only) |
+| g | [Approvals and email](approvals.md) | You want to be **asked before a failed or badly read file is given up**, and to get **email reports** |
 
 ## Background and reference
 | Guide | What it is |
@@ -28,6 +30,7 @@ Everything you need to run, change, move and clean up CleanDocs AI. Open the gui
 
 ## The commands you will use most (PowerShell, from `E:\dev\docindex`)
 ```powershell
+.\scripts\console.ps1                       # one page for upload, live progress, control and delete
 .\scripts\warm-up.ps1                       # wake the sleeping Render services before an upload
 .\scripts\cleandocs.ps1 list                # what is stored
 .\scripts\cleandocs.ps1 delete doc_xxx      # delete one document

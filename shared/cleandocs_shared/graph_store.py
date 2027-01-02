@@ -149,6 +149,17 @@ class GraphStore:
         with self._driver.session(database=self._db) as s:
             return dict(s.execute_read(lambda tx: tx.run(COUNTS).single().data()))
 
+    def document_view(self, document_id: str) -> dict[str, Any]:
+        """What the graph holds about one document, for the operations console."""
+        q = """MATCH (d:Document {document_id: $id})
+        RETURN [(d)-[a:ABOUT]->(p:Person) | p.name + ' (' + a.role + ')'] AS about,
+               COLLECT { MATCH (d)<-[:PART_OF]-(:Chunk)-[:MENTIONS]->(o:Organization) RETURN DISTINCT o.name + ' (' + o.kind + ')' } AS organisations,
+               COLLECT { MATCH (d)<-[:PART_OF]-(:Chunk)-[:MENTIONS]->(p:Person) RETURN DISTINCT p.name } AS people_named,
+               COUNT { MATCH (d)<-[:PART_OF]-(:Chunk) } AS chunks"""
+        with self._driver.session(database=self._db) as s:
+            r = s.execute_read(lambda tx: tx.run(q, id=document_id).single())
+            return dict(r.data()) if r else {}
+
     def expand(self, seeds: list[str], limit: int) -> list[dict[str, Any]]:
         args = {"seeds": seeds, "seed_documents": sorted({k.split("/")[0] for k in seeds}), "limit": limit}
         with self._driver.session(database=self._db) as s:

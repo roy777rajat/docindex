@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CleanDocs console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#11212a;--navy:#0e2730;--navy2:#1a3a45;--muted:#5b6f7b;--line:#dfe6ea;--soft:#f3f6f8;--paper:#fff;--accent:#e23d1d;--accent2:#b92f14;
+--run:#1f6fb2;--ok:#237a45;--warn:#a85f0a;--bad:#bf2440;--idle:#b7c4cc;--sans:"DM Sans","Segoe UI",system-ui,sans-serif;--mono:"DM Mono",Consolas,monospace}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:400 14px/1.45 var(--sans);color:var(--ink);background:var(--paper);display:grid;grid-template:48px 1fr/196px minmax(0,1fr)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+h1{font-size:20px;line-height:1.25;font-weight:600;letter-spacing:-.01em;margin:0}
+h2{font-size:14px;font-weight:600;margin:0}
+code,.num{font-family:var(--mono);font-size:12px}
+.muted{color:var(--muted)}
+[hidden]{display:none!important}
+
+.top{grid-column:1/-1;background:var(--navy);color:#fff;display:flex;align-items:center;gap:12px;padding:0 20px}
+.brand{font-weight:700;font-size:15px;letter-spacing:-.01em;display:flex;gap:10px;align-items:center}
+.brand svg{width:20px;height:20px}
+.top .where{color:#a9c0ca;font-size:13px;margin-left:auto}
+.btn{border:1px solid #c3d0d7;background:#fff;border-radius:4px;padding:5px 12px;font-weight:500;line-height:20px;white-space:nowrap}
+.btn:hover{border-color:#7f97a4;background:var(--soft)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.go{background:var(--accent);border-color:var(--accent);color:#fff}.btn.go:hover{background:var(--accent2)}
+.btn.risk{color:var(--bad);border-color:#e2b3bc}.btn.risk:hover{background:#fcf1f3}
+.top .btn{background:transparent;border-color:#45626d;color:#fff}.top .btn:hover{background:var(--navy2)}
+
+nav{background:var(--soft);border-right:1px solid var(--line);padding:14px 8px;display:flex;flex-direction:column;gap:2px}
+nav button{border:0;background:none;text-align:left;padding:7px 12px;border-radius:4px;font-weight:500;display:flex;justify-content:space-between;gap:8px}
+nav button:hover{background:#e6edf0}
+nav button[aria-current=page]{background:#dbe7ee;color:#0d4c7e}
+nav p{margin:auto 12px 4px;font-size:12px;color:var(--muted);line-height:1.4}
+
+main{min-width:0;overflow:auto;padding:20px 24px 60px;position:relative}
+.head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.head .right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;white-space:nowrap}
+.pill i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.RUNNING,.WAKING,.INDEXING,.RESTARTED{--c:var(--run)}.COMPLETED{--c:var(--ok)}.FAILED,.TERMINATED,.REJECTED{--c:var(--bad)}
+.RETRYING,.PAUSED,.PARTIAL,.STOPPED,.REVIEW{--c:var(--warn)}.PENDING,.QUEUED,.NOT_RUN,.SKIPPED,.DUPLICATE,.NOT_IMPLEMENTED{--c:#8296a1}
+
+.drop{border:1px dashed #9db1bc;border-radius:6px;padding:14px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fbfcfd}
+.drop.over{border-color:var(--run);background:#eef5fb}
+.drop label.btn{cursor:pointer}
+.drop input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.drop input[type=file]:focus-visible+label{outline:2px solid var(--run);outline-offset:2px}
+.drop .own{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px}
+.field{border:1px solid #c3d0d7;border-radius:4px;padding:5px 9px;width:120px;background:#fff}
+
+table{border-collapse:collapse;width:100%}
+th{font-weight:500;font-size:12.5px;color:var(--muted);text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.recent{margin:18px 0 26px;overflow-x:auto}.recent td{white-space:nowrap}
+.recent tr.pick{cursor:pointer}.recent tr.pick:hover td{background:var(--soft)}
+.recent tr[aria-selected=true] td{background:#eaf2f8}
+.recent tr[aria-selected=true] td:first-child{box-shadow:inset 3px 0 var(--run)}
+.link{border:0;background:none;padding:0;color:#0d5a94;font-weight:500;text-align:left}
+.link:hover{text-decoration:underline}
+.bars{display:flex;gap:2px}.bars i{width:7px;height:16px;border-radius:1px;background:var(--c)}
+
+.track{display:flex;padding:20px 0 16px;overflow-x:auto}
+.stop{flex:1 1 0;min-width:96px;position:relative;text-align:center}
+.stop:not(:first-child)::before{content:"";position:absolute;top:22px;right:calc(50% + 25px);left:calc(-50% + 25px);height:2px;background:var(--idle)}
+.stop.past:not(:first-child)::before{background:var(--ok)}
+.dot{--s:46px;width:var(--s);height:var(--s);border-radius:50%;border:2px solid var(--c);background:#fff;color:var(--c);display:inline-grid;place-items:center;padding:0;position:relative;vertical-align:middle}
+.dot svg{width:46%;height:46%}
+.dot.COMPLETED,.dot.FAILED,.dot.TERMINATED,.dot.PARTIAL,.dot.STOPPED,.dot.REJECTED,.dot.REVIEW{background:var(--c);color:#fff}
+.dot.PENDING,.dot.QUEUED{border-color:var(--idle);border-style:dashed}
+.dot.NOT_RUN{border-color:#dbe3e7;color:#b0bec6}
+.dot.SKIPPED,.dot.DUPLICATE{background:#edf2f4}
+.dot:hover{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 20%,transparent)}
+.dot[aria-pressed=true]{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink)}
+.dot .n{position:absolute;right:-6px;top:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--warn);color:#fff;font:500 11px/18px var(--sans);border:0}
+.dot.RUNNING::after,.dot.RETRYING::after,.dot.RESTARTED::after,.dot.INDEXING::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid transparent;border-top-color:#fff;border-right-color:#fff;animation:spin 1.1s linear infinite}
+.dot.WAKING{animation:breathe 1.6s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(1turn)}}@keyframes breathe{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.dot,.dot::after{animation:none!important}}
+.stop b{display:block;font-weight:500;margin-top:7px}.stop span{font-size:12.5px;color:var(--muted)}
+
+.grid{overflow-x:auto;border-top:1px solid var(--line)}
+.grid th.c,.grid td.c{text-align:center;padding-left:4px;padding-right:4px;min-width:58px}
+.grid .dot{--s:26px}.grid .dot .n{right:-8px;top:-8px;min-width:15px;height:15px;line-height:15px;font-size:10px}
+.grid td.c{background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat}
+.grid td.c:nth-child(2){background-position:right center;background-size:50% 1px}.grid td.c.last{background-position:left center;background-size:50% 1px}
+.grid .fname{min-width:210px;max-width:280px}.fname div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.fname small{font-size:12.5px;color:var(--muted)}
+
+aside{position:fixed;top:48px;right:0;bottom:0;width:400px;max-width:100vw;background:#fff;border-left:1px solid #c8d4da;box-shadow:-12px 0 28px -20px rgba(14,39,48,.45);display:flex;flex-direction:column;z-index:5}
+body.open main{padding-right:424px}
+aside header{padding:16px 18px 12px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+aside header div{flex:1;min-width:0}aside header p{margin:3px 0 0;color:var(--muted);overflow-wrap:anywhere}
+aside .body{overflow:auto;padding:14px 18px 40px}
+.x{border:0;background:none;font-size:20px;line-height:1;padding:4px 8px;border-radius:4px}.x:hover{background:var(--soft)}
+.say{margin:0 0 14px}
+.note{border-left:3px solid var(--c,var(--run));background:var(--soft);padding:9px 12px;margin:0 0 14px}
+dl{display:grid;grid-template-columns:minmax(110px,38%) 1fr;margin:6px 0 18px}
+dt,dd{padding:5px 0;border-bottom:1px solid var(--line);margin:0;overflow-wrap:anywhere}dt{color:var(--muted);padding-right:10px}
+details{border-bottom:1px solid var(--line)}summary{padding:7px 0;cursor:pointer;font-weight:500}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:400 12.5px/1.5 var(--mono);background:var(--soft);padding:10px;margin:0 0 10px;max-height:300px;overflow:auto}
+.log{list-style:none;margin:6px 0 0;padding:0;font:400 12.5px/1.55 var(--mono)}.log li{padding:1px 0;overflow-wrap:anywhere}
+
+.ask{border:1px solid #e0c9a6;border-left:4px solid var(--warn);border-radius:4px;padding:14px 18px;margin:0 0 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 24px}
+.ask ul{margin:6px 0;padding-left:18px}.ask p{margin:4px 0}.ask .do{display:flex;gap:8px;align-items:flex-start}
+.btn.yes{background:var(--ok);border-color:var(--ok);color:#fff}.btn.yes:hover{background:#1b6338}
+.badge{background:var(--warn);color:#fff;border-radius:9px;padding:0 7px;font-size:12px;line-height:18px;height:18px;align-self:center}
+.form{max-width:760px;margin-top:8px}.opt{display:grid;grid-template-columns:22px 1fr;gap:2px 10px;padding:12px 0;border-bottom:1px solid var(--line)}.opt input{margin:3px 0 0;width:16px;height:16px}
+.opt label{font-weight:500}.opt span{grid-column:2;color:var(--muted)}
+.set{display:grid;grid-template-columns:220px 1fr;gap:12px 20px;padding:16px 0;align-items:start}.set label{font-weight:500;padding-top:5px}.set .field{width:100%;max-width:420px}.set .num-in{width:90px}
+.set small{display:block;color:var(--muted);font-size:13px;margin-top:3px}textarea.field{min-height:76px;resize:vertical;font:inherit}
+.sys{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:26px 36px;align-items:start}
+.sys td:last-child{color:var(--muted);text-align:right}
+.empty{padding:34px 0;color:var(--muted);max-width:60ch}
+.banner{padding:9px 14px;margin:0 0 16px;border-left:3px solid var(--c);background:var(--soft);display:flex;gap:12px;align-items:center}
+.banner .btn{margin-left:auto}
+dialog{border:1px solid #c8d4da;border-radius:6px;padding:0;width:min(560px,94vw);color:inherit}dialog::backdrop{background:rgba(14,39,48,.45)}
+dialog .in{padding:20px 22px}dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+dialog .log{max-height:240px;overflow:auto;background:var(--soft);padding:10px}
+@media (max-width:900px){.ask,.set{grid-template-columns:1fr}body{grid-template:48px auto 1fr/1fr}nav{flex-direction:row;padding:6px 10px;border-right:0;border-bottom:1px solid var(--line)}nav p,.top .where{display:none}main{padding:16px 14px 50px}body.open main{padding-right:14px}.drop .own{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand"><svg viewBox="0 0 20 20" fill="none" stroke="#ff8a70" stroke-width="2"><circle cx="4" cy="10" r="2.5"/><circle cx="16" cy="4.5" r="2.5"/><circle cx="16" cy="15.5" r="2.5"/><path d="M6.4 9l7.2-3.5M6.4 11l7.2 3.5"/></svg>CleanDocs console</div>
+  <span class="where" id="where"></span>
+  <button class="btn" id="pause">Pause pipeline</button>
+</div>
+<nav aria-label="Sections">
+  <button data-view="runs" aria-current="page">Ingestions</button>
+  <button data-view="appr">Approvals <span class="badge" id="nask" hidden></span></button>
+  <button data-view="docs">Documents <span class="num muted" id="ndocs"></span></button>
+  <button data-view="sys">System check</button>
+  <p>Runs on this PC only. Close the PowerShell window to stop it.</p>
+</nav>
+<main>
+  <div id="banner"></div>
+  <section id="runs">
+    <div class="head"><h1>Ingestions</h1></div>
+    <div class="drop" id="drop">
+      <input type="file" id="pick" multiple><label class="btn go" for="pick">Upload files</label>
+      <span>or drop them here<br><span class="muted" id="exts"></span></span>
+      <span class="own"><label for="owner">Uploaded by</label><input class="field" id="owner" value="rajat" maxlength="64" spellcheck="false"></span>
+    </div>
+    <div class="recent" id="recent"></div>
+    <div id="run"></div>
+  </section>
+  <section id="appr" hidden>
+    <div class="head"><h1>Approvals</h1></div>
+    <div id="asks"></div>
+    <div class="head" style="margin-top:30px"><h1>Approval and email settings</h1></div>
+    <div id="notify"></div>
+  </section>
+  <section id="docs" hidden>
+    <div class="head"><h1>Documents</h1><div class="right"><button class="btn risk" id="del" disabled>Delete selected</button><button class="btn risk" id="delall">Delete everything</button></div></div>
+    <div id="doclist"></div>
+  </section>
+  <section id="sys" hidden>
+    <div class="head"><h1>System check</h1><div class="right"><button class="btn go" id="check">Wake and check everything</button></div></div>
+    <p class="muted" id="checked"></p><div class="sys" id="health"></div>
+  </section>
+</main>
+<aside id="panel" hidden aria-label="Stage details"></aside>
+<dialog id="dlg"><div class="in" id="dlgin"></div></dialog>
+<script>
+const T="__TOKEN__",$=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const S={view:"runs",ing:null,sel:null,run:null,recent:[],jobs:[],health:{items:[]},paused:false,docs:[],reviews:[],marked:new Set(),upload:null,follow:false,ext:[]};
+const NAME={PENDING:"Waiting",QUEUED:"Queued",WAKING:"Waking service",RUNNING:"Running",RETRYING:"Retrying",COMPLETED:"Completed",SKIPPED:"Already done",FAILED:"Failed",
+ PAUSED:"Paused",STOPPED:"Stopped",TERMINATED:"Terminated",RESTARTED:"Restarted",NOT_RUN:"Not needed",PARTIAL:"Partly done",DUPLICATE:"Duplicate",REJECTED:"Rejected",REVIEW:"Needs your decision",INDEXING:"Waiting for index",PROCESSING:"Running"};
+const P={ok:'<path d="M4 10.5l4 4 8-9"/>',x:'<path d="M5 5l10 10M15 5L5 15"/>',again:'<path d="M15.5 7A6.5 6.5 0 1 0 16.5 11M16 3v4.3h-4.3"/>',pause:'<path d="M7 4v12M13 4v12"/>',stop:'<path d="M6 6h8v8H6z" fill="currentColor"/>',
+ skip:'<path d="M4 5l5 5-5 5M11 5l5 5-5 5"/>',dash:'<path d="M5 10h10"/>',wake:'<path d="M10 3v7M5.8 5.5a6.5 6.5 0 1 0 8.4 0"/>',go:'<path d="M7 4.5l8 5.5-8 5.5z" fill="currentColor"/>',ask:'<path d="M7 7.5a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.2-1.6 2.3M10 15.6v.2"/>',half:'<path d="M10 4v7M10 15v.5"/>'};
+const ICON={REVIEW:"ask",COMPLETED:"ok",FAILED:"x",REJECTED:"x",TERMINATED:"stop",STOPPED:"stop",RETRYING:"again",RESTARTED:"again",PAUSED:"pause",SKIPPED:"skip",DUPLICATE:"skip",NOT_RUN:"dash",WAKING:"wake",RUNNING:"go",INDEXING:"go",PARTIAL:"half"};
+const svg=s=>ICON[s]?`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[ICON[s]]}</svg>`:"";
+const pill=s=>{s=s==="PROCESSING"?"RUNNING":s;return `<span class="pill ${esc(s)}"><i></i>${esc(NAME[s]||s)}</span>`};
+const WHAT={upload:"Receives the file, stores the untouched original in S3 and starts the workflow.",validation:"Checks the real file type, size and page count. The file name is not trusted.",archive:"Opens the ZIP safely and registers every file in it.",
+ manifest:"Lists the files that have to be processed.",files:"Runs every file through its own steps, one file at a time. Open a circle in the table below for details.","vector-indexing":"Bedrock turns the new chunks into vectors, so they can be searched.",
+ reconciliation:"Checks the real evidence in S3, the tables and the index, then sets the final status.",normalization:"Turns PDF, Word, Excel or an image into one common page format.",cleaning:"Tidies spaces, broken words and control characters.",
+ duplicate:"Compares the file's fingerprint with everything already stored.",extraction:"Takes the text, and reads scans and photos with Textract.",metadata:"Finds a title, dates and keywords with fixed rules.",
+ enrichment:"The AI names the document type and whom it is about, and lists people and organisations.",chunking:"Splits the text into passages that can be cited.",embedding:"Writes each passage and its labels to the folder that Bedrock indexes.",
+ quality:"Checks how well the text was read: confidence of scans, empty pages and broken characters. Bad text waits for your decision when that switch is on.","entity-extraction":"Collects emails, amounts and dates as candidates. They stay in S3.",graph:"Links the document to family members and organisations in Neo4j."};
+const FIX={DECLINED_BY_REVIEWER:"The text quality was not accepted. Upload a clearer scan, or use Restart to be asked again.",STOPPED_BY_USER:"You stopped this. Use Restart to run it again.",GRAPH_UNAVAILABLE:"Neo4j did not answer. Resume it in the Aura console, then run graph-rebuild. The document itself is fine.",NO_TEXT_EXTRACTED:"No readable text was found. Upload a clearer scan or photo.",TEXTRACT_BUDGET_EXCEEDED:"The monthly limit for reading scans is used up.",
+ LEGACY_OFFICE_UNSUPPORTED:"Save the file as .docx or .xlsx and upload it again.",PREVIOUS_STAGE_OUTPUT_MISSING:"An earlier step left no result. Restart the file."};
+const when=t=>t?new Date(t).toLocaleString([],{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
+const clock=t=>t?new Date(t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"}):"";
+const span=ms=>ms==null||isNaN(ms)?"":ms<1000?Math.round(ms)+" ms":ms<60000?(ms/1000).toFixed(1)+" s":Math.floor(ms/60000)+" min "+Math.round(ms%60000/1000)+" s";
+const words=k=>k.replace(/_/g," ").replace(/^./,c=>c.toUpperCase());
+const val=v=>Array.isArray(v)?v.map(x=>typeof x==="object"?JSON.stringify(x):x).join(", "):typeof v==="boolean"?(v?"Yes":"No"):v&&typeof v==="object"?Object.entries(v).map(([k,x])=>`${words(k)}: ${typeof x==="object"?JSON.stringify(x):x}`).join("; "):v;
+const dl=o=>{const e=Object.entries(o||{});return e.length?`<dl>${e.map(([k,v])=>`<dt>${esc(words(k))}</dt><dd>${esc(val(v))}</dd>`).join("")}</dl>`:""};
+async function api(path,opt={}){const r=await fetch("/api/"+path,{...opt,headers:{"X-Console-Token":T,...(opt.json?{"Content-Type":"application/json"}:{})},body:opt.json?JSON.stringify(opt.json):opt.body});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof j.detail==="string"?j.detail:"The console could not do that ("+r.status+").");return j}
+const post=(p,json)=>api(p,{method:"POST",json:json||{}});
+const cache={};function put(el,html){const n=typeof el==="string"?$(el):el;if(cache[n.id]===html)return;cache[n.id]=html;const f=document.activeElement?.dataset?.k;n.innerHTML=html;if(f)n.querySelector(`[data-k="${CSS.escape(f)}"]`)?.focus()}
+function oops(e){dialog(`<h1>That did not work</h1><p>${esc(e.message)}</p><div class="row"><button class="btn" data-close>Close</button></div>`)}
+function dialog(html){$("#dlgin").innerHTML=html;if(!$("#dlg").open)$("#dlg").showModal()}
+$("#dlg").addEventListener("click",e=>{if(e.target.closest("[data-close]"))$("#dlg").close()});
+
+/* ---------- ingestions ---------- */
+function drawRecent(){
+ const rows=S.recent.map(r=>`<tr class="pick" data-ing="${r.id}" aria-selected="${r.id===S.ing}"><td><button class="link" data-k="r${r.id}">${esc(r.name)}</button></td><td>${pill(r.status)}</td><td><div class="bars" title="${r.files.length} file(s)">${r.files.slice(0,40).map(f=>`<i class="${f==="PROCESSING"?"RUNNING":esc(f)}"></i>`).join("")}</div></td><td class="num">${r.files.length}</td><td>${esc(when(r.created))}</td><td><code class="muted">${r.id.slice(0,12)}</code></td></tr>`).join("");
+ put("#recent",rows?`<h2>Latest 5 ingestions</h2><table><thead><tr><th>Name</th><th>Status</th><th>Files</th><th></th><th>Started</th><th>Id</th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="empty">Nothing has been uploaded yet. Choose files above, and each step appears here while it runs.</p>`)}
+function dot(s,ref,stage,big){const on=S.sel&&S.sel.ref===ref&&S.sel.stage===stage;
+ return `<button class="dot ${esc(s.status)}" data-ref="${ref}" data-stage="${s.key}" data-k="${ref}${s.key}${big?"B":""}" aria-pressed="${!!on}" aria-label="${esc(s.label)}: ${esc(NAME[s.status])}${s.retries?`, retried ${s.retries} times`:""}" title="${esc(s.label)}: ${esc(NAME[s.status])}">${svg(s.status)}${s.retries?`<span class="n">${s.retries}</span>`:""}</button>`}
+function drawRun(){const r=S.run;if(!r){put("#run","");return}
+ const past=new Set(["COMPLETED","SKIPPED","NOT_RUN","PARTIAL"]);
+ const track=r.stages.map((s,i)=>`<div class="stop ${i&&past.has(r.stages[i-1].status)&&s.status!=="PENDING"?"past":""}">${dot(s,r.id,s.key,1)}<b>${esc(s.label)}</b><span>${s.key==="files"&&s.total?`${s.done} of ${s.total}`:s.retries&&s.status==="COMPLETED"?`Done, ${s.retries} ${s.retries>1?"retries":"retry"}`:esc(NAME[s.status])}</span></div>`).join("");
+ const head=(r.files[0]?.stages||[]).map(s=>`<th class="c">${esc(s.label)}</th>`).join("");
+ const rows=r.files.map(f=>`<tr><td class="fname"><div title="${esc(f.name)}">${esc(f.name)}</div><small>${f.type&&f.type!=="general"?esc(words(f.subtype||f.type)):""}${f.about.length?` about ${esc(f.about.join(", "))}`:""}</small></td>${f.stages.map((s,i)=>`<td class="c ${i===f.stages.length-1?"last":""}">${dot(s,f.id,s.key)}</td>`).join("")}<td>${pill(f.status)}${f.attempt>1?`<br><small class="muted">attempt ${f.attempt}</small>`:""}</td><td>${["RUNNING","QUEUED","PAUSED","REVIEW"].includes(f.status)?`<button class="btn" data-stop="${f.id}" data-k="s${f.id}">Stop</button>`:""}</td></tr>`).join("");
+ put("#run",`<div class="head"><h1>${esc(r.name||r.id)}</h1>${pill(r.status)}<div class="right">${r.active&&r.status!=="RESTARTED"?`<button class="btn risk" data-term="${r.id}">Terminate</button>`:""}${r.can_restart?`<button class="btn go" data-restart="${r.id}">Restart what failed</button>`:""}</div></div><div class="track">${track}</div>${rows?`<div class="grid"><table><thead><tr><th>File</th>${head}<th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:""}`)}
+
+/* ---------- one circle ---------- */
+const askButtons=r=>`<button class="btn yes" data-ans="1" data-doc-id="${r.document_id}" data-rid="${esc(r.review_id)}">${r.kind==="quality"?"Approve and continue":"Approve and try again"}</button><button class="btn risk" data-ans="0" data-doc-id="${r.document_id}" data-rid="${esc(r.review_id)}">Decline</button>`;
+const mailed=r=>{const m=Object.entries(r.email_result||{});return m.length?`Email: ${m.map(([a,x])=>`${esc(a)} ${x==="SENT"?"sent":`not sent (${esc(x)})`}`).join(", ")}`:"No email was sent"};
+const reviewOf=sel=>{const r=S.run;if(!r)return null;const v=sel.ref===r.id?r.review:r.files.find(f=>f.id===sel.ref)?.review;return v&&(v.stage===sel.stage||(sel.stage==="files"&&["publish","settle"].includes(v.stage)))?v:null};
+function find(sel){const r=S.run;if(!r||!sel)return null;if(sel.ref===r.id)return{s:r.stages.find(x=>x.key===sel.stage),name:r.name};const f=r.files.find(x=>x.id===sel.ref);return f?{s:f.stages.find(x=>x.key===sel.stage),name:f.name,f}:null}
+let detail={key:"",data:null};
+async function openStage(ref,stage){S.sel={ref,stage};detail={key:"",data:null};drawRun();drawPanel();await loadDetail()}
+async function loadDetail(){const sel=S.sel,h=find(sel);if(!h||!h.s)return;const k=[sel.ref,sel.stage,h.s.status,h.s.retries].join();if(k===detail.key)return;
+ const run=sel.ref===S.run.id,ref=run&&["upload","validation","archive"].includes(sel.stage)?S.run.root:sel.ref;
+ if(sel.stage==="files"||!ref||["PENDING","NOT_RUN","PAUSED"].includes(h.s.status)||(h.s.key==="quality"&&h.s.status==="NOT_RUN")){detail={key:k,data:null};drawPanel();return}
+ try{const d=await api(`detail/${ref}/${sel.stage}`);if(S.sel===sel){detail={key:k,data:d};drawPanel()}}catch(e){detail={key:k,data:{error:e.message}};drawPanel()}}
+function drawPanel(){const p=$("#panel"),h=find(S.sel);document.body.classList.toggle("open",!!h);p.hidden=!h;if(!h){cache.panel=null;return}
+ const ask=reviewOf(S.sel),s=h.s,d=detail.data||{},secs=s.started?(s.ended?new Date(s.ended):new Date)-new Date(s.started):null;
+ const now={PENDING:"This step has not started. Earlier steps come first.",WAKING:"The service was asleep and is starting. This usually takes about a minute.",RUNNING:"This step is running now.",RETRYING:"The last try failed. It is being tried again automatically.",
+  PAUSED:"The pipeline is paused. This starts when you resume it.",SKIPPED:"The result from an earlier run was still valid, so nothing was done again.",NOT_RUN:"This step was not needed for this file, or the run ended before it.",STOPPED:"This was stopped before it finished."}[s.status];
+ const bad=s.status==="FAILED"?`<div class="note FAILED"><b>${esc(s.error||"The step failed")}</b><br>${esc(FIX[s.error]||"Open the calls below for the message. After the cause is fixed, use Restart what failed.")}${s.soft?"<br>This step is optional: the file continues without it.":""}</div>`:"";
+ const calls=(d.calls||[]).filter(c=>c.status!=="STARTED").slice(-8).reverse();
+ const texts=(d.texts||[]).map((t,i)=>`<details ${i<1?"open":""}><summary>${esc(t.title)}</summary><pre>${esc(t.text||"(no text)")}</pre></details>`).join("");
+ put(p,`<header><div><h1>${esc(s.label)}</h1><p>${esc(h.name)}</p></div>${pill(s.status)}<button class="x" data-shut aria-label="Close details">×</button></header><div class="body"><p class="say">${esc(WHAT[s.key])}</p>${ask?`<div class="note REVIEW"><b>This waits for your decision until ${esc(when(ask.expires_at*1000))}</b><ul style="margin:6px 0;padding-left:18px">${ask.reasons.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>${esc(ask.advice||"")}<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${askButtons(ask)}</div></div>`:""}${now?`<div class="note ${esc(s.status)}">${now}</div>`:""}${bad}${d.error?`<div class="note FAILED">${esc(d.error)}</div>`:""}
+ ${dl({...(s.started?{started:clock(s.started)}:{}),...(s.ended&&secs!=null?{took:span(secs)}:{}),...(s.ms!=null?{"work time":span(s.ms)}:{}),...(s.retries?{"automatic retries":s.retries}:{}),...(s.total?{"files finished":`${s.done} of ${s.total}`}:{})})}
+ ${Object.keys(d.facts||{}).length?`<h2>Result</h2>${dl(d.facts)}`:Object.keys(d.metrics||{}).length?`<h2>Result</h2>${dl(d.metrics)}`:""}${texts?`<h2>Content</h2>${texts}`:""}
+ ${calls.length?`<details style="margin-top:14px"><summary>Calls to this service (${calls.length})</summary>${dl(Object.fromEntries(calls.map((c,i)=>[`${clock(c.at)}${" ".repeat(i)}`,`${NAME[c.status]||c.status}${c.ms!=null?`, ${span(c.ms)}`:""}${c.error?`, ${c.error}`:""}${c.message?`: ${c.message}`:""}${c.version?` (version ${c.version})`:""}`])))}</details>`:""}</div>`)}
+
+/* ---------- upload ---------- */
+async function send(list){const files=[...list];if(!files.length)return;const wrong=files.filter(f=>!S.ext.includes(f.name.split(".").pop().toLowerCase()));
+ if(wrong.length)return oops(Error(`${wrong.map(f=>f.name).join(", ")}: this type is not supported.`));
+ const fd=new FormData;files.forEach(f=>fd.append("files",f));fd.append("owner",$("#owner").value);
+ try{S.upload=await api("upload",{method:"POST",body:fd});S.follow=true;drawBanner();tick()}catch(e){oops(e)}}
+$("#pick").onchange=e=>{send(e.target.files);e.target.value=""};
+const D=$("#drop");["dragenter","dragover"].forEach(n=>D.addEventListener(n,e=>{e.preventDefault();D.classList.add("over")}));["dragleave","drop"].forEach(n=>D.addEventListener(n,e=>{e.preventDefault();D.classList.remove("over")}));
+D.addEventListener("drop",e=>send(e.dataTransfer.files));["dragover","drop"].forEach(n=>addEventListener(n,e=>e.preventDefault()));
+function drawBanner(){const out=[],up=S.upload;
+ if(S.paused)out.push(`<div class="banner PAUSED"><span><b>The pipeline is paused.</b> The current file finishes, and no new file starts. Resume within 4 hours, or waiting ingestions time out.</span><button class="btn" data-resume>Resume</button></div>`);
+ if(S.reviews.length&&S.view!=="appr")out.push(`<div class="banner REVIEW"><span><b>${S.reviews.length===1?`${esc(S.reviews[0].filename)} needs your decision.`:`${S.reviews.length} files need your decision.`}</b></span><button class="btn" data-view="appr">Review</button></div>`);
+ if(up){const h=S.health.items||[],ready=h.filter(x=>x.state==="COMPLETED").length,sent=(up.data.files||[]).filter(f=>f.state==="COMPLETED").length,n=(up.data.files||[]).length,bad=(up.data.files||[]).filter(f=>f.state==="FAILED");
+  const msg=up.state==="FAILED"&&!bad.length?esc(up.log.at(-1)?.text):bad.length?`${sent} of ${n} uploaded. ${bad.map(f=>`${esc(f.name)}: ${esc(f.error)}`).join("; ")}`:!S.health.checked||up.data.files?.every(f=>f.state==="PENDING")?`<b>Getting ready:</b> ${ready} of ${h.length} parts are up. Sleeping services take about a minute.`:`<b>Uploading:</b> ${sent} of ${n} sent.`;
+  out.push(`<div class="banner ${up.state}"><span>${msg}</span>${up.state==="RUNNING"?`<button class="btn" data-view="sys">See what is starting</button>`:`<button class="btn" data-dismiss>Dismiss</button>`}</div>`)}
+ S.jobs.filter(j=>j.kind==="restart"&&j.state!=="COMPLETED"&&j.ref===S.ing).slice(0,1).forEach(j=>out.push(`<div class="banner ${j.state}"><span><b>${j.state==="FAILED"?"Restart failed:":"Restarting:"}</b> ${esc(j.log.at(-1)?.text||"starting")}</span></div>`));
+ put("#banner",out.join(""))}
+
+/* ---------- approvals ---------- */
+function drawAsks(){const n=S.reviews.length;$("#nask").hidden=!n;$("#nask").textContent=n;
+ put("#asks",n?S.reviews.map(r=>`<div class="ask"><div><b>${esc(r.filename)}</b> <span class="muted">${r.kind==="quality"?"was read badly":`stopped at ${esc(r.stage_name)}`}</span><ul>${r.reasons.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p>${esc(r.advice||"")}</p><p class="muted">Asked ${esc(when(r.created_at))}, stops by itself ${esc(when(r.expires_at*1000))}. ${mailed(r)}.</p></div><div class="do">${askButtons(r)}<button class="btn" data-open="${r.ingestion_id}">Open</button></div></div>`).join(""):`<p class="empty" style="padding:6px 0">Nothing waits for your decision.</p>`)}
+async function loadNotify(){const d=await api("settings"),s=d.settings,bad=d.addresses.filter(a=>!a.confirmed);
+ const opt=(k,t,x)=>`<div class="opt"><input type="checkbox" id="n_${k}" ${s[k]?"checked":""}><label for="n_${k}">${t}</label><span>${x}</span></div>`,num=(k,t,x,a,b)=>`<label for="n_${k}">${t}</label><div><input class="field num-in" type="number" id="n_${k}" min="${a}" max="${b}" value="${s[k]}"><small>${x}</small></div>`;
+ cache.notify=null;put("#notify",`<div class="form">${d.deployed?"":`<div class="banner FAILED"><span><b>Not deployed yet.</b> You can save the settings now. They start to work after you run .\\scripts\\deploy-orchestration.ps1.</span></div>`}${bad.length?`<div class="banner PAUSED"><span>Not confirmed yet: <b>${esc(bad.map(a=>a.email).join(", "))}</b>. Open the email from Amazon Web Services at that address and click its link, then reload this page.</span></div>`:""}
+ ${opt("ask_on_failure","Ask me when a step fails or a file is refused","The file waits. Approve runs the failed step again, decline stops the file.")}
+ ${opt("ask_on_quality","Ask me when the text was read badly","The file waits before it becomes searchable. Approve accepts the text as it is.")}
+ ${opt("email_report","Email a report after every ingestion","One email per upload with the result of each document.")}
+ <div class="set"><label for="n_emails">Send emails to</label><div><textarea class="field" id="n_emails" spellcheck="false">${esc(s.emails.join("\n"))}</textarea><small>One address per line. Each person gets their own approval link.</small></div>
+ <label for="n_sender">Send emails from</label><div><input class="field" id="n_sender" value="${esc(s.sender)}" spellcheck="false"><small>Leave empty to use the first address above.</small></div>
+ ${num("min_confidence","Lowest reading confidence","Percent, per scanned page.",1,100)}${num("min_chars","Fewest characters in a file","Less text than this counts as unreadable.",0,5000)}${num("wait_hours","Hours to wait for an answer","After this time the file is stopped. At most 72.",1,72)}</div>
+ <div style="display:flex;gap:8px"><button class="btn go" id="n_save">Save settings</button><button class="btn" id="n_test" ${s.emails.length?"":"disabled"}>Send a test email</button></div></div>`);
+ $("#n_save").onclick=async()=>{const v=k=>$("#n_"+k);try{const r=await post("settings",{...Object.fromEntries(["ask_on_failure","ask_on_quality","email_report"].map(k=>[k,v(k).checked])),emails:v("emails").value.split(/[\s,;]+/).filter(Boolean),sender:v("sender").value.trim(),...Object.fromEntries(["min_confidence","min_chars","wait_hours"].map(k=>[k,+v(k).value]))});
+  await loadNotify();const w=r.addresses.filter(a=>!a.confirmed).map(a=>a.email);dialog(`<h1>Settings saved</h1><p>${w.length?`Amazon Web Services sent a confirmation email to ${esc(w.join(", "))}. Emails arrive there after its link is clicked.`:"They apply from the next step on."}</p>${close}`)}catch(e){oops(e)}};
+ $("#n_test").onclick=async()=>{try{const r=(await post("test-email")).sent;dialog(`<h1>Test email</h1><ul>${Object.entries(r).map(([a,x])=>`<li>${esc(a)}: ${x==="SENT"?"sent":esc(x)}</li>`).join("")}</ul><p>If it is not in the inbox after a minute, look in Spam and mark it as not spam.</p>${close}`)}catch(e){oops(e)}}}
+
+/* ---------- documents ---------- */
+const size=b=>b>1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
+async function loadDocs(){const d=await api("documents");S.docs=d.documents;S.marked=new Set([...S.marked].filter(i=>S.docs.some(x=>x.id===i)));drawDocs()}
+function drawDocs(){$("#ndocs").textContent=S.docs.length||"";const zip=Object.fromEntries(S.docs.map(d=>[d.id,d.name]));
+ put("#doclist",S.docs.length?`<table><thead><tr><th><input type="checkbox" id="all" aria-label="Select all" ${S.marked.size===S.docs.length?"checked":""}></th><th>Name</th><th>Type</th><th>About</th><th>Status</th><th>Graph</th><th>Size</th><th>Uploaded</th></tr></thead><tbody>${S.docs.map(d=>`<tr><td><input type="checkbox" data-doc="${d.id}" data-k="c${d.id}" aria-label="Select ${esc(d.name)}" ${S.marked.has(d.id)?"checked":""}></td><td><button class="link" data-open="${d.ingestion}">${esc(d.name)}</button>${d.parent?`<br><small class="muted">in ${esc(zip[d.parent]||"a deleted ZIP")}</small>`:""}</td><td>${d.kind==="zip"?"ZIP file":esc(d.type&&d.type!=="general"?words(d.type)+(d.subtype?`, ${words(d.subtype).toLowerCase()}`:""):"")}</td><td>${esc(d.about.join(", "))}</td><td>${pill(d.status)}</td><td>${d.kind==="zip"?"":d.graph==="COMPLETED"?"Linked":d.graph==="FAILED"?"Failed":"Not linked"}</td><td class="num">${size(d.size)}</td><td>${esc(when(d.uploaded))}</td></tr>`).join("")}</tbody></table>`:`<p class="empty">There are no documents. Upload files under Ingestions.</p>`);
+ const b=$("#del");b.disabled=!S.marked.size;b.textContent=S.marked.size?`Delete ${S.marked.size} selected`:"Delete selected";$("#delall").disabled=!S.docs.length}
+async function watch(job,title,done){for(;;){const lines=job.log.map(l=>`<li>${esc(l.text)}</li>`).join("");dialog(`<h1>${title}</h1><ul class="log">${lines||"<li>starting</li>"}</ul>${job.state==="RUNNING"?`<p class="muted">You can leave this open. It can take a few minutes.</p>`:done(job)}`);$("#dlgin .log").scrollTop=1e6;if(job.state!=="RUNNING")return job;await new Promise(r=>setTimeout(r,1200));job=await api("jobs/"+job.id)}}
+const close=`<div class="row"><button class="btn" data-close>Close</button></div>`;
+$("#del").onclick=async()=>{const ids=[...S.marked];try{const j=await watch(await post("delete",{ids,dry_run:true}),"What will be deleted",j=>j.state==="FAILED"?close:`<p>This removes the files above from S3, the search index, Neo4j and the tables. A ZIP takes its files with it. <b>It cannot be undone.</b></p><div class="row"><button class="btn" data-close>Keep them</button><button class="btn risk" id="really">Delete ${j.data.documents} document(s)</button></div>`);
+ const b=$("#really");if(b)b.onclick=async()=>{try{await watch(await post("delete",{ids,dry_run:false}),"Deleting",j=>`<p>${j.state==="FAILED"?"<b>Not finished.</b> The last line above says why.":"<b>Deleted everywhere.</b>"}</p>${close}`);S.marked.clear();await loadDocs();S.run=null;S.ing=null;S.sel=null;drawPanel();tick()}catch(e){oops(e)}}}catch(e){oops(e)}};
+$("#delall").onclick=()=>{dialog(`<h1>Delete everything</h1><p>This removes all ${S.docs.length} documents from S3, the search index, Neo4j and the tables, with the whole history. Your family list, settings and services stay. <b>It cannot be undone.</b></p><p><label for="ph">Type DELETE ALL to confirm</label><br><input class="field" id="ph" style="width:100%;margin-top:6px" autocomplete="off"></p><div class="row"><button class="btn" data-close>Keep everything</button><button class="btn risk" id="really" disabled>Delete everything</button></div>`);
+ $("#ph").oninput=e=>$("#really").disabled=e.target.value!=="DELETE ALL";$("#really").onclick=async()=>{try{await watch(await post("delete-all",{phrase:$("#ph").value}),"Deleting everything",j=>`<p>${j.state==="FAILED"?"<b>Not finished.</b> The lines above say why.":"<b>Everything is deleted.</b>"}</p>${close}`);S.marked.clear();S.run=null;S.ing=null;S.sel=null;drawPanel();await loadDocs();tick()}catch(e){oops(e)}}};
+
+/* ---------- system ---------- */
+function drawHealth(){const h=S.health,g={};(h.items||[]).forEach(x=>(g[x.group]??=[]).push(x));const bad=(h.items||[]).filter(x=>x.state==="FAILED").length,busy=(h.items||[]).some(x=>["RUNNING","WAKING"].includes(x.state));
+ $("#checked").textContent=!h.items?.length?"Not checked since the console started. The check wakes all 16 services, which uses Render's free hours, so it runs only when you ask or upload.":busy?"Checking now.":`Checked at ${clock(h.checked)}. ${bad?`${bad} part(s) need attention.`:"Everything is ready."} Services sleep again after about 15 quiet minutes.`;
+ $("#check").disabled=busy;put("#health",Object.entries(g).map(([n,x])=>`<div><h2>${esc(n)}</h2><table><tbody>${x.map(i=>`<tr><td>${esc(words(i.name))}</td><td>${pill(i.state).replace(">Completed<",">Ready<").replace(">Running<",">Checking<").replace(">Waking service<",">Waking<")}</td><td>${esc(i.detail)}</td></tr>`).join("")}</tbody></table></div>`).join(""))}
+$("#check").onclick=async()=>{try{await post("check");tick()}catch(e){oops(e)}};
+$("#pause").onclick=async()=>{const b=$("#pause");b.disabled=true;try{S.paused=(await post(S.paused?"resume":"pause")).paused;drawTop();drawBanner()}catch(e){oops(e)}b.disabled=false};
+function drawTop(){$("#pause").textContent=S.paused?"Resume pipeline":"Pause pipeline"}
+
+/* ---------- clicks and refresh ---------- */
+function show(v){S.view=v;["runs","appr","docs","sys"].forEach(x=>$("#"+x).hidden=x!==v);$$("nav button").forEach(b=>b.dataset.view===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));if(v!=="runs"){S.sel=null;drawPanel()}if(v==="docs")loadDocs().catch(oops);if(v==="appr")loadNotify().catch(oops);tick()}
+async function pickRun(id){if(S.ing!==id){S.ing=id;S.sel=null;S.run=null;drawPanel();drawRecent()}await loadRun()}
+async function loadRun(){if(!S.ing)return;const id=S.ing;try{const r=await api("runs/"+id);if(S.ing===id){S.run=r;drawRun();if(S.sel){drawPanel();loadDetail()}}}catch(e){if(/no longer/.test(e.message)){S.ing=null;S.run=null;drawRun()}else throw e}}
+function ask(title,text,label,fn){dialog(`<h1>${title}</h1><p>${text}</p><div class="row"><button class="btn" data-close>Cancel</button><button class="btn risk" id="yes">${label}</button></div>`);$("#yes").onclick=async()=>{$("#yes").disabled=true;try{await fn();$("#dlg").close();tick()}catch(e){oops(e)}}}
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-view],[data-ing],[data-stage],[data-shut],[data-stop],[data-term],[data-restart],[data-resume],[data-dismiss],[data-open],[data-ans]");if(!t)return;const d=t.dataset;
+ try{if(d.ans){const yes=d.ans==="1",go=async()=>{await post(`reviews/${d.docId}/${d.rid}`,{approve:yes});S.reviews=S.reviews.filter(r=>r.review_id!==d.rid||r.document_id!==d.docId);drawAsks()};
+  if(yes){t.disabled=true;await go();tick()}else ask("Decline this file?","The file is stopped and does not become searchable. The original stays stored.","Decline",go)}
+ else if(d.view)show(d.view);else if(d.stage)openStage(d.ref,d.stage);else if("shut" in d){S.sel=null;drawPanel();drawRun()}
+ else if(d.stop)ask("Stop this file?","The file is marked as stopped and the next one starts. You can restart it later.","Stop file",()=>post(`files/${d.stop}/stop`));
+ else if(d.term)ask("Terminate this ingestion?","Every running and waiting file of this upload stops. Finished files stay. You can restart the rest later.","Terminate",()=>post(`runs/${d.term}/terminate`));
+ else if(d.restart){t.disabled=true;await post(`runs/${d.restart}/restart`);tick()}
+ else if("resume" in d)$("#pause").click();else if("dismiss" in d){S.upload=null;drawBanner()}
+ else if(d.open){show("runs");await pickRun(d.open)}else if(d.ing)await pickRun(d.ing)}catch(x){oops(x)}});
+document.addEventListener("change",e=>{const t=e.target;if(t.id==="all"){S.marked=new Set(t.checked?S.docs.map(d=>d.id):[]);drawDocs()}else if(t.dataset.doc){t.checked?S.marked.add(t.dataset.doc):S.marked.delete(t.dataset.doc);drawDocs()}});
+addEventListener("keydown",e=>{if(e.key==="Escape"&&S.sel&&!$("#dlg").open){S.sel=null;drawPanel();drawRun()}});
+let timer,busy=false,again=false,lost=false;
+async function tick(){if(busy){again=true;return}busy=true;clearTimeout(timer);let wait=12000;
+ try{const r=await api("recent");S.recent=r.runs;S.paused=r.paused;S.reviews=r.reviews;S.jobs=r.jobs;S.health=r.health;if(lost){lost=false}
+  if(S.upload){S.upload=await api("jobs/"+S.upload.id).catch(()=>null);const first=S.upload?.data.files?.find(f=>f.ingestion);if(S.follow&&first){S.follow=false;S.ing=first.ingestion}if(S.upload?.state==="COMPLETED")S.upload=null}
+  if(!S.ing&&S.recent[0])S.ing=S.recent[0].id;drawTop();drawAsks();drawRecent();drawBanner();drawHealth();if(S.view==="runs")await loadRun();
+  if(S.upload||S.run?.active||S.jobs.some(j=>j.state==="RUNNING"))wait=2000}
+ catch(e){lost=true;put("#banner",`<div class="banner FAILED"><span>${e instanceof TypeError?"The console has stopped. Start it again with .\\scripts\\console.ps1, then reload this page.":esc(e.message)}</span></div>`);wait=5000}
+ busy=false;if(again){again=false;wait=150}timer=setTimeout(()=>document.hidden?timer=setTimeout(tick,4000):tick(),wait)}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});
+setInterval(()=>{if(S.sel&&["RUNNING","WAKING","RETRYING"].includes(find(S.sel)?.s?.status))drawPanel()},1000);
+api("start").then(s=>{S.ext=s.extensions;$("#pick").accept=s.extensions.map(e=>"."+e).join();$("#exts").textContent=`${s.extensions.map(e=>e.toUpperCase()).join(", ")}, up to ${s.max_mb} MB each`;$("#where").textContent=`AWS account ending ${s.account}, ${s.region}`;tick()}).catch(oops);
+</script>
+</body>
+</html>

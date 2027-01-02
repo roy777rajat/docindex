@@ -88,16 +88,16 @@ def test_request_bodies_conform_to_the_services_request_model(defs):
 def test_file_workflow_runs_stages_in_order_with_extraction_loop_and_duplicate_exit(defs):
     d = defs["file"]["States"]
     order, name = [], defs["file"]["StartAt"]
-    while name in d and d[name]["Type"] == "Task" or name in ("IsDuplicate", "ExtractionDone"):
+    while name in d and d[name]["Type"] == "Task" or name in ("IsDuplicate", "ExtractionDone", "QualityOk"):
         st = d[name]
         if name.endswith("Ready"):
             name = st["Next"]
             continue
         order.append(name)
         name = st["Next"]
-        if name in ("IsDuplicate", "ExtractionDone"):
+        if name in ("IsDuplicate", "ExtractionDone", "QualityOk"):
             name = d[name]["Default"]
-    expected = [x for st in FILE_STAGES for x in (["enrichment"] if st == "chunking" else []) + [st]]  # enrichment is a soft stage before chunking
+    expected = [x for st in FILE_STAGES for x in (["enrichment", "qualitycheck"] if st == "chunking" else []) + [st]]  # enrichment is a soft stage before chunking
     assert [o.lower() for o in order[:len(expected)]] == expected
     assert d["ExtractionDone"]["Choices"][0]["Next"] == "Extraction"                         # resume the next OCR batch
     assert d["IsDuplicate"]["Choices"][0]["Next"] == "ReleaseGate"
@@ -111,7 +111,8 @@ def test_every_required_stage_failure_marks_the_document_writes_replay_and_relea
     for stage in FILE_STAGES:
         label = "".join(p.capitalize() for p in stage.split("-"))
         failed = d[f"Failed{label}"]
-        assert failed["Result"] == stage and failed["Next"] == "MarkDocFailed"
+        assert failed["Result"] == stage and failed["Next"] == "AskFailure" and d[f"Refused{label}"]["Next"] == "AskRefusal"
+    assert d["AskFailure"]["Catch"][0]["Next"] == "MarkDocFailed" and d["AskRefusal"]["Catch"][0]["Next"] == "BusinessFailure"    # no review Lambda: as before
     chain, n = [], "MarkDocFailed"
     while d[n]["Type"] != "Fail":
         chain.append(n)
@@ -146,7 +147,7 @@ def test_ingestion_workflow_shape(defs):
     for cap in ("SettleCapCheck", "IndexCapCheck"):                       # polling loops are capped
         assert d[cap]["Choices"][0]["Next"] == "TimedOut"
     for rejected in ("Validation", "Archive", "Manifest"):
-        assert d[rejected]["Catch"][0]["ErrorEquals"] == BUSINESS and d[rejected]["Catch"][0]["Next"] == "RollUpRejected"
+        assert d[rejected]["Catch"][0]["ErrorEquals"] == BUSINESS and d[rejected]["Catch"][0]["Next"] == f"Refused{rejected}"
 
 
 def test_ingestion_status_selector_matches_manifest_service_response(defs, aws_env):

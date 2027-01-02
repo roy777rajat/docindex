@@ -2,7 +2,7 @@
 
 [Back to the handbook index](README.md)
 
-Last updated: 2027-01-01. Owner: Rajat. Repo: https://github.com/roy777rajat/docindex (local `E:\dev\docindex`).
+Last updated: 2027-01-02. Owner: Rajat. Repo: https://github.com/roy777rajat/docindex (local `E:\dev\docindex`).
 
 ## 0. Resume here (new session: read this section, then section 6)
 **State on 2027-01-01, end of day.** Everything up to phase 11A is live and checked on real files. Nothing is half-deployed.
@@ -15,7 +15,7 @@ Last updated: 2027-01-01. Owner: Rajat. Repo: https://github.com/roy777rajat/doc
 | Family register | loaded in DynamoDB (`FAMILY#REGISTER`), source `secrets/family.json` on Rajat's PC only | 3 people, no assets yet |
 | Test data | 2 ZIPs with 5 PDFs (certificate, marksheet, cheque, employment letter, family insurance cards) | all COMPLETED, right type, right person per page |
 
-**Next actions, in this order** (details in section 6): A. try the operations console on the PC, B. phase 11B + 11C, C. phase 11D + 11E, D. query-api.
+**Next actions, in this order** (details in section 6): A. try the operations console on the PC, then A2. deploy approvals and email, B. phase 11B + 11C, C. phase 11D + 11E, D. query-api.
 
 **How a change goes live:** Claude edits and tests in its own workspace -> saves to `E:\dev\docindex` -> Rajat reviews, commits, pushes -> Claude deploys the changed
 Render services after Rajat says so. Render builds from GitHub, so a deploy before the push ships the old code.
@@ -125,6 +125,14 @@ A page that runs **only on Rajat's PC** (it uses the admin AWS login and can del
 
 Do not poll Render in the background: 16 services share 750 free hours a month, and every health check keeps them awake.
 
+### A2. Approvals and email (built 2027-01-02, not deployed yet)
+**Status: built and saved in `E:\dev\docindex`. 13 new tests; they run the real workflow definitions with the real Lambda on mocked AWS. Not deployed, no real email sent yet.** Guide: `docs/approvals.md`.
+- New Lambda `cleandocs-review` (`workers/review/`), HTTP API `cleandocs-review` (one path, throttled) for the links, rules in `shared/cleandocs_shared/review.py`, new states in `workflows/asl.py`.
+- Three switches, all off by default, stored in `cleandocs-registry` (`SETTINGS#NOTIFY`), changed in the console under Approvals. No Render deploy needed.
+- Email goes through SES, not SNS: SNS can only send plain text. The SES account is in the sandbox, so every address must be confirmed once.
+- To do: Rajat runs `deploy-orchestration.ps1`, saves the address, sends a test email, switches on, tries one bad scan (approve) and one (decline).
+- Limit: the other files of a ZIP are indexed only after every question of that ZIP is answered.
+
 ### B. Phase 11B + 11C: facts from education and medical documents, with table reading
 - Needs from Rajat: 2-3 marksheets or certificates and 2-3 medical reports (at least one scan or photo), and a yes to the higher Textract price per page.
 - Claude first looks up the current Textract table price and shows an estimate. Nothing is switched on before the yes.
@@ -157,6 +165,7 @@ Test on 2027-01-01: plain vector search already found both university papers, bu
 | 2027-01-01 | Family-wide access with one login. `owner` is only "who uploaded" |
 | 2027-01-01 | Only people on the register are linked. Unclear subject: link nobody, list it in `family-review` |
 | 2027-01-01 | Console before query-api |
+| 2027-01-02 | A failed or badly read file may wait for a person (email or console). No answer in time counts as declined. Nobody is asked about the optional steps (labels, entities, graph); the report names them |
 
 ## 7. Known limitations and ENHANCEMENTS (decided "not now", revisit with the query-api)
 1. **Scanned tables**: OCR returns flat lines. Textract table analysis (AnalyzeDocument TABLES) would keep rows/cells (e.g. grade cards,
@@ -198,7 +207,7 @@ Deletes are always previewed first. Before deleting test files, their backup cop
 | `registry.py`, `config.py`, `pipeline.py`, `utils.py` and the other shared files | all 16 |
 | one `services/<name>-service/` | that service |
 | `cleandocs-core.yaml` | `deploy-infra.ps1` (Rajat) |
-| `workflows/`, `workers/` | `deploy-orchestration.ps1` (Rajat, needs the service secret) |
+| `workflows/`, `workers/`, `review.py` | `deploy-orchestration.ps1` (Rajat, needs the service secret) |
 
 **Commands used most:** `cleandocs.ps1` with `list`, `delete <id> -DryRun`, `delete <id>`, `graph-status`, `graph-rebuild -Apply`, `family-check`, `family-load`, `family-review`; `warm-up.ps1`.
 

@@ -11,6 +11,7 @@ Parameters:
     Description: Bearer secret shared by Step Functions and the Render services (SERVICE_AUTH_SECRET).
   DefinitionBucket: { Type: String, Description: Bucket holding the uploaded code and workflow definitions. }
   DispatcherCodeKey: { Type: String, Description: "S3 key of the dispatcher zip, e.g. deploy/dispatcher-<hash>.zip" }
+  ReviewCodeKey: { Type: String, Description: "S3 key of the review zip, e.g. deploy/review-<hash>.zip" }
   IngestionDefinitionKey: { Type: String }
   FileDefinitionKey: { Type: String }
   DuplicatePolicy: { Type: String, Default: SKIP, AllowedValues: [SKIP, LINK, REPROCESS] }
@@ -121,6 +122,106 @@ Resources:
       Principal: events.amazonaws.com
       SourceArn: !GetAtt DispatcherSchedule.Arn
 
+  # ---------------- human review and email (every switch is off until it is turned on in the console) ----------------
+  ReviewLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/cleandocs-review
+      RetentionInDays: !Ref LogRetentionDays
+  ReviewRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: cleandocs-review-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: "sts:AssumeRole" }
+      Policies:
+        - PolicyName: review
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub ${ReviewLogGroup.Arn}:*
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cleandocs-registry
+              - Effect: Allow
+                Action: dynamodb:Query
+                Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/document-ingest-trail
+              - Effect: Allow   # stage results only, never the original files
+                Action: s3:GetObject
+                Resource: !Sub arn:aws:s3:::${DefinitionBucket}/processed/*
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+              - Effect: Allow
+                Action: states:SendTaskSuccess
+                Resource:
+                  - !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:cleandocs-ingestion
+                  - !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:cleandocs-file
+  ReviewFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ReviewLogGroup
+    Properties:
+      FunctionName: cleandocs-review
+      Runtime: python3.12
+      Handler: handler.handler
+      Role: !GetAtt ReviewRole.Arn
+      Timeout: 60
+      MemorySize: 256
+      Code: { S3Bucket: !Ref DefinitionBucket, S3Key: !Ref ReviewCodeKey }
+      Environment:
+        Variables:
+          REGISTRY_TABLE: cleandocs-registry
+          TRAIL_TABLE: document-ingest-trail
+          BUCKET: !Ref DefinitionBucket
+          REVIEW_URL: !Sub https://${ReviewApi}.execute-api.${AWS::Region}.amazonaws.com
+          LEASE_SECONDS: !Ref LeaseSeconds
+      Tags: [{ Key: project, Value: !Ref ProjectTag }]
+
+  # Public address behind the Approve / Decline links. One path only, throttled, and useless without the secret of an open question.
+  ReviewApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: cleandocs-review
+      ProtocolType: HTTP
+      Description: Approve and decline links of the CleanDocs emails
+  ReviewApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ReviewApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ReviewFunction.Arn
+      PayloadFormatVersion: "2.0"
+  ReviewGetRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ReviewApi
+      RouteKey: GET /review
+      Target: !Sub "integrations/${ReviewApiIntegration}"
+  ReviewPostRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ReviewApi
+      RouteKey: POST /review
+      Target: !Sub "integrations/${ReviewApiIntegration}"
+  ReviewApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref ReviewApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings: { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 }
+  ReviewApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ReviewFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ReviewApi}/*/*/review
+
   # ---------------- Step Functions ----------------
   WorkflowRole:
     Type: AWS::IAM::Role
@@ -156,7 +257,7 @@ Resources:
                   - !Sub arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:cleandocs-file-dlq
               - Effect: Allow
                 Action: lambda:InvokeFunction
-                Resource: !GetAtt DispatcherFunction.Arn
+                Resource: [!GetAtt DispatcherFunction.Arn, !GetAtt ReviewFunction.Arn]
               - Effect: Allow   # CloudWatch Logs delivery for state machine logging
                 Action:
                   - logs:CreateLogDelivery
@@ -179,6 +280,7 @@ Resources:
       DefinitionSubstitutions:
         ConnectionArn: !GetAtt ServiceConnection.Arn
         DispatcherArn: !GetAtt DispatcherFunction.Arn
+        ReviewArn: !GetAtt ReviewFunction.Arn
         RegistryTable: cleandocs-registry
         DlqUrl: !Sub https://sqs.${AWS::Region}.amazonaws.com/${AWS::AccountId}/cleandocs-file-dlq
         DuplicatePolicy: !Ref DuplicatePolicy
@@ -199,6 +301,7 @@ Resources:
       DefinitionSubstitutions:
         ConnectionArn: !GetAtt ServiceConnection.Arn
         DispatcherArn: !GetAtt DispatcherFunction.Arn
+        ReviewArn: !GetAtt ReviewFunction.Arn
         QueueUrl: !Sub https://sqs.${AWS::Region}.amazonaws.com/${AWS::AccountId}/cleandocs-file-queue
       LoggingConfiguration:
         Level: ERROR
@@ -212,3 +315,5 @@ Outputs:
   FileStateMachineArn: { Value: !Ref FileStateMachine }
   DispatcherArn: { Value: !GetAtt DispatcherFunction.Arn }
   ConnectionArn: { Value: !GetAtt ServiceConnection.Arn }
+  ReviewUrl:
+    Value: !Sub "https://${ReviewApi}.execute-api.${AWS::Region}.amazonaws.com/review"

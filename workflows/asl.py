@@ -16,6 +16,9 @@ HTTP = "arn:aws:states:::http:invoke"
 BUSINESS = [f"States.Http.StatusCode.{c}" for c in (404, 409, 415, 422)]
 TRANSIENT = ["States.Timeout"] + [f"States.Http.StatusCode.{c}" for c in (429, 502, 503, 504)]
 CONN = {"ConnectionArn": "${ConnectionArn}"}
+LAMBDA = "arn:aws:states:::lambda:invoke"
+LAMBDA_RETRY = [{"ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+                 "IntervalSeconds": 2, "BackoffRate": 2.0, "MaxAttempts": 5, "JitterStrategy": "FULL"}]
 
 FILE_STAGES = ["validation", "normalization", "cleaning", "duplicate", "extraction", "metadata", "chunking", "embedding"]
 OPTIONAL_STAGES = ["entity-extraction", "graph"]
@@ -83,6 +86,50 @@ class Builder:
         return self.add(name or _label(stage), state)
 
 
+    # ---- review Lambda ----
+    def review(self, name: str, payload: dict[str, Any], next_: str, on_error: str, result_path: str | None, **more: Any) -> str:
+        """One call of the review Lambda. It is never allowed to break a workflow: every error continues as if nobody was asked."""
+        return self.add(name, {
+            "Type": "Task", "Resource": LAMBDA, "TimeoutSeconds": 90, "Parameters": {"FunctionName": "${ReviewArn}", "Payload": payload},
+            **({"ResultSelector": {"v.$": "$.Payload"}, "ResultPath": result_path} if result_path else {"ResultPath": None}),
+            "Retry": LAMBDA_RETRY, "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.review_error", "Next": on_error}], "Next": next_, **more})
+
+    def human_review(self, *, resume: dict[str, str], refused: str, failed: str, attempt: dict[str, Any], gate: bool) -> None:
+        """Ask -> free the lock -> wait for a person -> apply the answer -> go back to the failed step, or stop.
+
+        `resume`: step -> state to continue at after an approval. `refused` / `failed`: where a declined (or never asked) document goes.
+        """
+        doc = {"document_id.$": "$.document_id"}
+        for name, rejected, otherwise in (("AskFailure", False, failed), ("AskRefusal", True, refused)):
+            self.review(name, {"action": "ask", **doc, **attempt, "stage.$": "$.failed_stage", "rejected": rejected, "error.$": "$.error"},
+                        "ReviewNeeded", otherwise, "$.review")
+        self.add("ReviewNeeded", {"Type": "Choice", "Choices": [{"Variable": "$.review.v.needed", "BooleanEquals": True, "Next": "HoldRelease" if gate else "WaitForDecision"}],
+                                  "Default": "NotApproved"})
+        self.add("NotApproved", {"Type": "Choice", "Choices": [{"Variable": "$.review.v.rejected", "BooleanEquals": True, "Next": refused}], "Default": failed})
+        if gate:                                              # other files run while this one waits
+            for name, source, next_ in (("HoldRelease", "ReleaseGate", "HoldNudge"), ("HoldNudge", "NudgeDispatcher", "WaitForDecision")):
+                self.add(name, {"Type": "Task", "Resource": self.states[source]["Resource"], "ResultPath": None, "Parameters": self.states[source]["Parameters"],
+                                "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": None, "Next": next_}], "Next": next_})
+        who = {**doc, "id.$": "$.review.v.id"}
+        self.add("WaitForDecision", {
+            "Type": "Task", "Resource": LAMBDA + ".waitForTaskToken", "TimeoutSecondsPath": "$.review.v.wait_seconds",
+            "Parameters": {"FunctionName": "${ReviewArn}", "Payload": {"action": "open", **who, "token.$": "$$.Task.Token"}},
+            "ResultPath": "$.decision", "Retry": LAMBDA_RETRY,
+            "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.review_error", "Next": "CloseUnanswered"}], "Next": "CloseReview"})
+        self.review("CloseUnanswered", {"action": "close", **who, "approved": False}, "NotApproved", "NotApproved", None)
+        self.review("CloseReview", {"action": "close", **who, "approved.$": "$.decision.approved"}, "Approved", "Approved", None)
+        cont = "TakeGate" if gate else "ResumeAt"
+        self.add("Approved", {"Type": "Choice", "Choices": [{"Variable": "$.decision.approved", "BooleanEquals": True, "Next": cont}], "Default": "NotApproved"})
+        if gate:
+            self.review("TakeGate", {"action": "take_gate", **doc, "execution.$": "$$.Execution.Id"}, "GateTaken", "GateWait", "$.gate")
+            self.add("GateTaken", {"Type": "Choice", "Choices": [{"Variable": "$.gate.v.taken", "BooleanEquals": True, "Next": "ResumeAt"}], "Default": "GateWait"})
+            self.add("GateWait", {"Type": "Wait", "Seconds": 30, "Next": "TakeGate"})
+        self.add("ResumeAt", {"Type": "Choice", "Choices": [{"Variable": "$.review.v.resume", "StringEquals": k, "Next": v} for k, v in resume.items()], "Default": "NotApproved"})
+
+    def failed(self, prefix: str, stage: str, label: str, to: str) -> str:
+        return self.add(f"{prefix}{label}", {"Type": "Pass", "Result": stage, "ResultPath": "$.failed_stage", "Next": to})
+
+
 def file_workflow(urls: dict[str, str], duplicate_policy_ref: str = "${DuplicatePolicy}") -> dict[str, Any]:
     b = Builder(urls)
     ctx = {"document_id.$": "$.document_id", "ingestion_id.$": "$.ingestion_id", "parent_document_id.$": "$.parent_document_id",
@@ -132,8 +179,9 @@ def file_workflow(urls: dict[str, str], duplicate_policy_ref: str = "${Duplicate
         "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": None, "Next": "WorkflowFailed"}], "Next": "WorkflowFailed"})
     b.add("WorkflowFailed", {"Type": "Fail", "Error": "FileWorkflowFailed", "Cause": "a stage failed; see the audit trail and DLQ replay record"})
 
-    def fail_state(stage: str) -> str:
-        return b.add(f"Failed{_label(stage)}", {"Type": "Pass", "Result": stage, "ResultPath": "$.failed_stage", "Next": "MarkDocFailed"})
+    # ---- a person may decide before a failed or badly read file is given up (all switches off: nobody is asked) ----
+    b.human_review(resume={**{st: f"{_label(st)}Ready" for st in FILE_STAGES}, "quality": "ChunkingReady"}, refused="BusinessFailure", failed="MarkDocFailed",
+                   attempt={"attempt.$": "$.attempt"}, gate=True)
 
     # ---- optional branch (never fails the document) ----
     nxt = "ReleaseGate"
@@ -150,7 +198,7 @@ def file_workflow(urls: dict[str, str], duplicate_policy_ref: str = "${Duplicate
     for stage in reversed(FILE_STAGES):
         svc = stage
         params = {"duplicate_policy": duplicate_policy_ref} if stage == "duplicate" else None
-        fail = fail_state(stage)
+        fail, refused = b.failed("Failed", stage, _label(stage), "AskFailure"), b.failed("Refused", stage, _label(stage), "AskRefusal")
         proc_next = nxt
         if stage == "duplicate":
             b.add("IsDuplicate", {"Type": "Choice", "Choices": [
@@ -163,8 +211,11 @@ def file_workflow(urls: dict[str, str], duplicate_policy_ref: str = "${Duplicate
                          {"Variable": "$.stages.extraction.result.complete", "BooleanEquals": False}], "Next": "Extraction"}],
                 "Default": nxt})
             proc_next = "ExtractionDone"
-        proc = b.call(svc, stage, proc_next, context=ctx, parameters=params, on_business="BusinessFailure", on_error=fail)
+        proc = b.call(svc, stage, proc_next, context=ctx, parameters=params, on_business=refused, on_error=fail)
         nxt = b.ready(svc, proc, fail)
+        if stage == "chunking":                               # last stop before the text becomes searchable
+            b.add("QualityOk", {"Type": "Choice", "Choices": [{"Variable": "$.review.v.needed", "BooleanEquals": True, "Next": "ReviewNeeded"}], "Default": nxt})
+            nxt = b.review("QualityCheck", {"action": "check", "document_id.$": "$.document_id", "attempt.$": "$.attempt"}, "QualityOk", nxt, "$.review")
         if stage in SOFT_BEFORE:
             soft = SOFT_BEFORE[stage]
             sproc = b.call(soft, soft, nxt, context=ctx, on_business=nxt, on_error=nxt)
@@ -186,10 +237,12 @@ def ingestion_workflow(urls: dict[str, str], max_settle_polls: int = 240, max_in
     status_ep = (f"{urls['manifest']}/api/v1/ingestions/{{}}", ["$.ingestion_id"])
 
     b.add("IngestionDone", {"Type": "Succeed"})
-    b.add("IngestionFailed", {"Type": "Fail", "Error": "IngestionWorkflowFailed", "Cause": "a step failed; see the registry and audit trail"})
-    b.add("TimedOut", {"Type": "Fail", "Error": "IngestionTimedOut", "Cause": "documents did not settle or index within the polling cap"})
+    b.add("WorkflowFailed", {"Type": "Fail", "Error": "IngestionWorkflowFailed", "Cause": "a step failed; see the registry and audit trail"})
+    b.add("WorkflowTimedOut", {"Type": "Fail", "Error": "IngestionTimedOut", "Cause": "documents did not settle or index within the polling cap"})
+    for name, outcome, then in (("SendReport", "finished", "IngestionDone"), ("IngestionFailed", "failed", "WorkflowFailed"), ("TimedOut", "timeout", "WorkflowTimedOut")):
+        b.review(name, {"action": "report", "ingestion_id.$": "$.ingestion_id", "outcome": outcome}, then, then, None)     # email report, when switched on
     # roll-up writes the ingestion (and archive) status; also used on every exit path
-    rollup_call = b.call("manifest", "rollup", "IngestionDone", context=ctx_ing, method="GET", on_business=None, on_error="IngestionFailed",
+    rollup_call = b.call("manifest", "rollup", "SendReport", context=ctx_ing, method="GET", on_business=None, on_error="IngestionFailed",
                          result_path="$.final", selector=status_selector, endpoint_format=status_ep, name="RollUp", body=False,
                          key_path="$.ingestion_id")
     b.ready("manifest", rollup_call, "IngestionFailed", name="RollUpReady")  # every exit path rolls up first
@@ -201,6 +254,11 @@ def ingestion_workflow(urls: dict[str, str], max_settle_polls: int = 240, max_in
                        "RequestBody": {"status": "FAILED", "error_code": "WORKFLOW_ERROR"}},
         "Retry": [_retry(15, 1.5, 6)], "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": None, "Next": "IngestionFailed"}],
         "Next": "IngestionFailed"})
+
+    b.human_review(resume={"validation": "ValidationReady", "archive": "ArchiveReady", "manifest": "ManifestReady", "publish": "PublishFiles", "settle": "SettlePoll",
+                           "vector-indexing": "VectorIndexingReady"}, refused="RollUpRejected", failed="MarkIngestionFailed", attempt={"attempt": 1}, gate=False)
+    fail = {st: b.failed("Failed", st, _label(st), "AskFailure") for st in ("validation", "archive", "manifest", "publish", "settle", "vector-indexing")}
+    refused = {st: b.failed("Refused", st, _label(st), "AskRefusal") for st in ("validation", "archive", "manifest")}
 
     # ---- index phase ----
     # ---- reconcile: evidence-based final statuses (time-budgeted; loops while the service reports complete=false) ----
@@ -216,13 +274,13 @@ def ingestion_workflow(urls: dict[str, str], max_settle_polls: int = 240, max_in
         {"Variable": "$.indexing.state", "StringEquals": "RUNNING", "Next": "IndexCapCheck"}], "Default": "ReconcileAfterIndex"})
     b.add("IndexCapCheck", {"Type": "Choice", "Choices": [
         {"Variable": "$.index.count", "NumericGreaterThanEquals": max_index_polls, "Next": "TimedOut"}], "Default": "IndexCount"})
-    b.call("vector-indexing", "index-poll", "IndexRunning", context={}, method="POST", on_business=None, on_error="MarkIngestionFailed",
+    b.call("vector-indexing", "index-poll", "IndexRunning", context={}, method="POST", on_business=None, on_error=fail["vector-indexing"],
            result_path="$.indexing", selector={"state.$": "$.ResponseBody.state"}, name="IndexPoll", body=False, key_path="$.ingestion_id",
            endpoint_format=(f"{urls['vector-indexing']}/api/v1/ingestions/{{}}/index/poll", ["$.ingestion_id"]))
     b.add("IndexInit", {"Type": "Pass", "Result": {"count": 0}, "ResultPath": "$.index", "Next": "IndexWait"})
-    idx_start = b.call("vector-indexing", "index-start", "IndexInit", context=ctx_ing, on_business=None, on_error="MarkIngestionFailed",
+    idx_start = b.call("vector-indexing", "index-start", "IndexInit", context=ctx_ing, on_business=None, on_error=fail["vector-indexing"],
                        retry=_retry(30, 1.5, 10, TRANSIENT), name="IndexStart", key_path="$.ingestion_id")
-    idx_ready = b.ready("vector-indexing", idx_start, "MarkIngestionFailed")
+    idx_ready = b.ready("vector-indexing", idx_start, fail["vector-indexing"])
     b.add("ShouldIndex", {"Type": "Choice", "Choices": [
         {"Variable": "$.settle.index_ready_files", "NumericGreaterThan": 0, "Next": idx_ready}], "Default": "ReconcileAfterIndex"})
 
@@ -233,8 +291,12 @@ def ingestion_workflow(urls: dict[str, str], max_settle_polls: int = 240, max_in
                           "ResultPath": "$.settle_poll", "Next": "SettleWait"})
     b.add("SettleWait", {"Type": "Wait", "Seconds": 60, "Next": "SettlePoll"})
     b.add("Settled", {"Type": "Choice", "Choices": [
-        {"Variable": "$.settle.all_settled", "BooleanEquals": True, "Next": "ShouldIndex"}], "Default": "SettleCapCheck"})
-    b.call("manifest", "settle", "Settled", context=ctx_ing, method="GET", on_business=None, on_error="MarkIngestionFailed",
+        {"Variable": "$.settle.all_settled", "BooleanEquals": True, "Next": "ShouldIndex"}], "Default": "OpenQuestions"})
+    # Only files that wait for a person are left: look every 5 minutes, without waking a Render service and without using up the polling cap.
+    b.review("OpenQuestions", {"action": "holding", "ingestion_id.$": "$.ingestion_id"}, "OnlyReviews", "SettleCapCheck", "$.holding")
+    b.add("OnlyReviews", {"Type": "Choice", "Choices": [{"Variable": "$.holding.v.only_reviews", "BooleanEquals": True, "Next": "ReviewWait"}], "Default": "SettleCapCheck"})
+    b.add("ReviewWait", {"Type": "Wait", "Seconds": 300, "Next": "OpenQuestions"})
+    b.call("manifest", "settle", "Settled", context=ctx_ing, method="GET", on_business=None, on_error=fail["settle"],
            result_path="$.settle", selector=status_selector, endpoint_format=status_ep, name="SettlePoll", body=False, key_path="$.ingestion_id")
 
     # ---- publish files to the queue ----
@@ -252,20 +314,20 @@ def ingestion_workflow(urls: dict[str, str], max_settle_polls: int = 240, max_in
                     "document_id.$": "$.file.document_id", "ingestion_id.$": "$.ingestion_id",
                     "parent_document_id.$": "$.file.parent_document_id", "s3_uri.$": "$.file.s3_uri",
                     "checksum.$": "$.file.checksum_sha256", "attempt": 1, "trace_id.$": "$.trace_id"}}}}},
-        "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "MarkIngestionFailed"}],
+        "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": fail["publish"]}],
         "Next": "NudgeDispatcher"})
     b.add("HasFiles", {"Type": "Choice", "Choices": [
         {"Variable": "$.stages.manifest.result.files[0]", "IsPresent": True, "Next": "PublishFiles"}], "Default": "RollUpReady"})
-    man = b.call("manifest", "manifest", "HasFiles", context=ctx_ing, on_business="RollUpRejected", on_error="MarkIngestionFailed",
+    man = b.call("manifest", "manifest", "HasFiles", context=ctx_ing, on_business=refused["manifest"], on_error=fail["manifest"],
                  key_path="$.ingestion_id")
-    man_ready = b.ready("manifest", man, "MarkIngestionFailed")
+    man_ready = b.ready("manifest", man, fail["manifest"])
 
     # ---- validate, optionally expand an archive ----
-    arc = b.call("archive", "archive", man_ready, context=ctx_doc, on_business="RollUpRejected", on_error="MarkIngestionFailed")
-    arc_ready = b.ready("archive", arc, "MarkIngestionFailed")
+    arc = b.call("archive", "archive", man_ready, context=ctx_doc, on_business=refused["archive"], on_error=fail["archive"])
+    arc_ready = b.ready("archive", arc, fail["archive"])
     b.add("IsArchive", {"Type": "Choice", "Choices": [
         {"Variable": "$.stages.validation.result.is_archive", "BooleanEquals": True, "Next": arc_ready}], "Default": man_ready})
-    val = b.call("validation", "validation", "IsArchive", context=ctx_doc, on_business="RollUpRejected", on_error="MarkIngestionFailed")
-    start = b.ready("validation", val, "MarkIngestionFailed")
+    val = b.call("validation", "validation", "IsArchive", context=ctx_doc, on_business=refused["validation"], on_error=fail["validation"])
+    start = b.ready("validation", val, fail["validation"])
     return {"Comment": "CleanDocs ingestion workflow: validate, expand, enqueue files, wait, index, roll up",
             "StartAt": start, "States": b.states}

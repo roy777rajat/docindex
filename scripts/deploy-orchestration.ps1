@@ -1,4 +1,4 @@
-# Deploy Phase 7: dispatcher Lambda, gate schedule and the two Step Functions workflows.
+# Deploy: dispatcher Lambda, review Lambda (approvals and email), gate schedule and the two Step Functions workflows.
 # Run from the repo root in PowerShell:
 #   .\scripts\deploy-orchestration.ps1 -UrlTemplate "https://cleandocs-{service}-service.onrender.com"
 # {service} is replaced with: validation archive manifest normalization cleaning duplicate extraction metadata enrichment
@@ -27,9 +27,11 @@ Write-Host "2/5 generate workflow definitions"
 if ($UrlsFile) { python workflows/build.py --urls-file $UrlsFile } else { python workflows/build.py --url-template $UrlTemplate }
 if ($LASTEXITCODE -ne 0) { throw "workflow build failed" }
 
-Write-Host "3/5 package dispatcher"
+Write-Host "3/5 package the two Lambdas"
 $pkg = python scripts/package_dispatcher.py
 $zip = $pkg[0]; $hash = $pkg[1]
+$rpkg = python scripts/package_dispatcher.py review
+$rzip = $rpkg[0]; $rhash = $rpkg[1]
 $account = aws sts get-caller-identity --query Account --output text
 $bucket = "cleandocs-$account-$Region"
 $ingHash = (Get-FileHash infrastructure/generated/ingestion.asl.json -Algorithm SHA256).Hash.Substring(0, 12).ToLower()
@@ -37,13 +39,14 @@ $fileHash = (Get-FileHash infrastructure/generated/file.asl.json -Algorithm SHA2
 
 Write-Host "4/5 upload to s3://$bucket/deploy/ (content-hashed keys so changes redeploy)"
 aws s3 cp $zip "s3://$bucket/deploy/dispatcher-$hash.zip" --region $Region
+aws s3 cp $rzip "s3://$bucket/deploy/review-$rhash.zip" --region $Region
 aws s3 cp infrastructure/generated/ingestion.asl.json "s3://$bucket/deploy/ingestion-$ingHash.asl.json" --region $Region
 aws s3 cp infrastructure/generated/file.asl.json "s3://$bucket/deploy/file-$fileHash.asl.json" --region $Region
 
 Write-Host "5/5 orchestration stack"
 aws cloudformation deploy --template-file infrastructure/cleandocs-orchestration.yaml --stack-name $StackName `
   --capabilities CAPABILITY_NAMED_IAM --tags project=cleandocs --region $Region --parameter-overrides `
-  "ServiceAuthSecret=$ServiceAuthSecret" "DefinitionBucket=$bucket" "DispatcherCodeKey=deploy/dispatcher-$hash.zip" `
+  "ServiceAuthSecret=$ServiceAuthSecret" "DefinitionBucket=$bucket" "DispatcherCodeKey=deploy/dispatcher-$hash.zip" "ReviewCodeKey=deploy/review-$rhash.zip" `
   "IngestionDefinitionKey=deploy/ingestion-$ingHash.asl.json" "FileDefinitionKey=deploy/file-$fileHash.asl.json"
 if ($LASTEXITCODE -ne 0) { throw "orchestration stack deploy failed" }
 
